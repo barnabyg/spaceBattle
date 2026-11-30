@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { TexturePass } from 'three/examples/jsm/postprocessing/TexturePass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 /** Light brighter than this (scene-linear, where a sunlit white surface is about 1) blooms. */
@@ -12,6 +12,8 @@ const BLOOM_RADIUS = 0.45;
 const EXPOSURE = 1.2;
 /** Samples per pixel the scene is drawn with before it is resolved for the bloom. */
 const SAMPLES = 4;
+/** The bloom is blurred at this fraction of the view's size: it is soft, so nothing is lost. */
+const BLOOM_SCALE = 2;
 
 /**
  * Draws a scene the way a camera with a limited range sees very bright things: it is drawn in
@@ -23,11 +25,18 @@ const SAMPLES = 4;
 export const createBloomPipeline = (renderer: THREE.WebGLRenderer, scene: THREE.Scene) => {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
+  // The scene alone is drawn with several samples a pixel, and resolved once. Everything after
+  // works on the resolved image: drawing the bloom back into a multisampled target would resolve
+  // it a second time, which costs more than the bloom itself where there is no graphics card.
+  const sceneTarget = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: SAMPLES,
+  });
   const composer = new EffectComposer(
     renderer,
-    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: SAMPLES }),
+    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }),
   );
-  const scenePass = new RenderPass(scene, new THREE.PerspectiveCamera());
+  const scenePass = new TexturePass(sceneTarget.texture);
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(1, 1),
     BLOOM_STRENGTH,
@@ -41,16 +50,22 @@ export const createBloomPipeline = (renderer: THREE.WebGLRenderer, scene: THREE.
   return {
     /** Sets the size of each view, in pixels. */
     setSize(width: number, height: number) {
+      sceneTarget.setSize(width, height);
       composer.setSize(width, height);
+      bloom.setSize(Math.ceil(width / BLOOM_SCALE), Math.ceil(height / BLOOM_SCALE));
     },
     /** Draws the scene through `camera` into the canvas rectangle whose bottom left is (x, y). */
     render(camera: THREE.Camera, x: number, y: number, width: number, height: number) {
-      scenePass.camera = camera;
+      renderer.setRenderTarget(sceneTarget);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
       renderer.setViewport(x, y, width, height);
       renderer.setScissor(x, y, width, height);
       composer.render();
     },
     dispose() {
+      scenePass.dispose();
+      sceneTarget.dispose();
       bloom.dispose();
       output.dispose();
       composer.dispose();
