@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SIMULATION_TEST_TIMEOUT } from './timeouts';
 
 /** Where red's own ship is drawn, for close-up screenshots. */
 const SHIP = { x: 150, y: 100, width: 500, height: 260 };
@@ -12,6 +13,8 @@ interface WreckHarness {
 test('a ship visibly vents, throws debris and loses a section as it comes apart', async ({
   page,
 }, testInfo) => {
+  // Draws a frame for every half second fought, which a software renderer takes its time over.
+  test.setTimeout(SIMULATION_TEST_TIMEOUT);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
