@@ -23,6 +23,8 @@ import { disposeRenderer, disposeScene } from './dispose';
 import { el } from './el';
 import { createArmourGlow } from './armourGlow';
 import { createWreckage } from './wreckage';
+import { createCameraShake, joltOfImpact } from './cameraShake';
+import { createImpactSpray } from './impactSpray';
 import { createShipEffects } from './shipEffects';
 import {
   contactModelExtent,
@@ -179,6 +181,8 @@ interface ShipView {
   readonly glow: ReturnType<typeof createArmourGlow>;
   /** The ship coming apart as it loses parts (see `createWreckage`). */
   readonly wreckage: ReturnType<typeof createWreckage>;
+  /** Sparks thrown where slugs and missiles strike it (see `createImpactSpray`). */
+  readonly spray: ReturnType<typeof createImpactSpray>;
   modelSource: 'design' | 'contact' | 'empty';
   readonly side: SideSetup;
   readonly colour: string;
@@ -230,6 +234,7 @@ const createShipView = (
   const effects = createShipEffects();
   const glow = createArmourGlow();
   const wreckage = createWreckage();
+  const spray = createImpactSpray();
   const spots = Array.from({ length: MAX_SPOTS }, () => {
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -244,7 +249,15 @@ const createShipView = (
   });
   // Always present, dark when nothing lands, so the number of lights (and shaders) never changes.
   const hitLight = new THREE.PointLight('#ffcf8a', 0, 0, 2);
-  anchor.add(model, effects.element, glow.element, wreckage.element, ...spots, hitLight);
+  anchor.add(
+    model,
+    effects.element,
+    glow.element,
+    wreckage.element,
+    spray.element,
+    ...spots,
+    hitLight,
+  );
   setLayer(anchor, layer);
   // The burst is placed in world axes, so it sits outside the anchor, which turns with the ship.
   const burstLight = new THREE.DirectionalLight(BURST_COLOUR, 0);
@@ -274,6 +287,7 @@ const createShipView = (
     effects,
     glow,
     wreckage,
+    spray,
     modelSource: knownDesign ? 'design' : 'empty',
     side,
     colour,
@@ -323,9 +337,12 @@ const flashesOf = (look: Pick<ShipAppearance, 'impacts' | 'beamsLanding'>): Flas
   }),
 ];
 
-/** Brings a ship's model, orientation and hit spots up to date with what is observed. */
-const updateShipView = (view: ShipView, orientation: Quat, look: ShipAppearance, time: number) => {
-  view.effects.update(look.firing, look.damage, time, look.parts);
+/**
+ * Brings a ship's model, orientation, hit spots and sparks up to date with what is observed;
+ * returns the impacts on it not seen before.
+ */
+const updateShipView = (view: ShipView, orientation: Quat, look: ShipAppearance) => {
+  view.effects.update(look.firing, look.damage, look.parts);
   view.glow.update(look.armourGlow, look.parts, look.beamsLanding);
   view.wreckage.update(
     look.damage,
@@ -344,6 +361,7 @@ const updateShipView = (view: ShipView, orientation: Quat, look: ShipAppearance,
     updateShipModel(view.model, look);
   }
   showFlashes(view, look);
+  return view.spray.update(look.impacts);
 };
 
 /** Shows where beams and slugs land on a ship. */
@@ -557,6 +575,10 @@ export const createInstrumentView = (
   const antiMissileGlints = glintsOf(ANTI_MISSILE_GLINT_SIZE);
   const glintColour = new THREE.Color();
   const burstFlash = createBurstFlash();
+  const shake = createCameraShake();
+  const joltOffset = new THREE.Vector3();
+  /** The nuclear burst the own ship last jolted for. */
+  let joltedBy: unknown = null;
   const interceptFlash = createInterceptFlash();
 
   const camera = (view: ShipView) => {
@@ -633,7 +655,7 @@ export const createInstrumentView = (
      */
     update(observation: SideObservation, enemy?: OwnShipObservation) {
       const ship = observation.ownShip;
-      updateShipView(own, ship.orientation, ship.appearance, observation.time);
+      const struck = updateShipView(own, ship.orientation, ship.appearance);
       ownPosition = ship.position;
       const seen = observation.contacts.find((c) => c.sideId === contactSide.id);
       contact.anchor.visible = seen !== undefined;
@@ -652,7 +674,7 @@ export const createInstrumentView = (
         fogged.visible = enemy === undefined && detailed === null;
         if (enemy) {
           contact.length = hullLength(HULLS[contactSide.design.hullSize]);
-          updateShipView(contact, enemy.orientation, enemy.appearance, observation.time);
+          updateShipView(contact, enemy.orientation, enemy.appearance);
           contactCaption.textContent = `${contactSide.name} · ${contactSide.design.name} · ${range} · Test mode: full detail`;
           detailExplanation.textContent = 'Full design and state shown by Test mode.';
         } else if (detailed) {
@@ -672,6 +694,7 @@ export const createInstrumentView = (
           }
           contact.length = seen.hullSize ? hullLength(HULLS[seen.hullSize]) : 80;
           showFlashes(contact, seen.appearance);
+          contact.spray.update(seen.appearance.impacts);
           contact.glow.update(
             seen.appearance.armourGlow,
             seen.appearance.parts,
@@ -687,6 +710,7 @@ export const createInstrumentView = (
           // Never frame an ordinary contact using its undisclosed design dimensions.
           contact.length = contactModelExtent(fogged) ?? 80;
           showFlashes(contact, seen.appearance);
+          contact.spray.update(seen.appearance.impacts);
           contact.glow.update(
             seen.appearance.armourGlow,
             seen.appearance.outline.length > 0 ? seen.appearance.outline : seen.appearance.parts,
@@ -705,7 +729,6 @@ export const createInstrumentView = (
           contact.effects.update(
             seen.appearance.firing,
             seen.appearance.damage,
-            observation.time,
             seen.appearance.parts,
           );
           // Only the mounts the sensors make out show what they were.
@@ -743,6 +766,15 @@ export const createInstrumentView = (
       antiMissileGlints.show();
       const flash = burstFlash(observation);
       const shot = interceptFlash(observation);
+      // The own ship jolts as it is struck, or as a nuclear burst near it boils its surface away.
+      for (const impact of struck) shake.kick(joltOfImpact(impact.energy));
+      if (flash && flash.detonation !== joltedBy && flash.detonation.target === ship.sideId) {
+        joltedBy = flash.detonation;
+        const energy = flash.detonation.exposures
+          .filter((exposure) => exposure.side === ship.sideId)
+          .reduce((total, exposure) => total + exposure.energy, 0);
+        if (energy > 0) shake.kick(joltOfImpact(energy));
+      }
       for (const view of [own, contact]) {
         const near = flash?.detonation.target === view.side.id ? flash : null;
         showBurst(view, near && { offset: near.detonation.offset, strength: near.strength });
@@ -769,8 +801,12 @@ export const createInstrumentView = (
       }
       const half = Math.floor(height / 2);
       if (half === 0) return;
+      // Jolted only while it is drawn, so the player's own view is left where they put it.
+      const jolt = shake.offset(ownCamera.position.length(), joltOffset);
+      ownCamera.position.add(jolt);
       // Viewports count from the bottom: the own ship takes the top half.
       renderView(ownCamera, own, height - half, half);
+      ownCamera.position.sub(jolt);
       renderView(contactCamera, contact, 0, half);
     },
     dispose() {
@@ -783,6 +819,8 @@ export const createInstrumentView = (
       contact.glow.dispose();
       own.wreckage.dispose();
       contact.wreckage.dispose();
+      own.spray.dispose();
+      contact.spray.dispose();
       disposeShipModel(own.model);
       disposeShipModel(contact.model);
       disposeContactModel(fogged);
