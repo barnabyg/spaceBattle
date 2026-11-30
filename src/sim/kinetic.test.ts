@@ -197,6 +197,21 @@ describe('kinetic guns', () => {
     expect(battle.observe('blue').munitions).toEqual([]);
   });
 
+  it('show each impact as the same landing until the next step, so a view can tell new ones', () => {
+    const battle = createBattle(duelSetup(gunnedTestDesign(1), testDesign(), 1_000 * KM));
+    fireAtRed(battle);
+    let events: readonly BattleEvent[] = [];
+    while (impactsOn(events, 'red').length === 0) {
+      if (battle.time > 120) throw new Error('No impact');
+      events = battle.step();
+    }
+    const [landing] = own(battle, 'red').appearance.impacts;
+    expect(landing).toBeDefined();
+    expect(own(battle, 'red').appearance.impacts[0]).toBe(landing);
+    battle.step();
+    expect(own(battle, 'red').appearance.impacts).not.toContain(landing);
+  });
+
   it('punch through ablative armour more easily than heavy armour of the same mass', () => {
     const firstImpact = (armour: ArmourDesign) => {
       const target = withSection(testDesign(), 'forward', { armour });

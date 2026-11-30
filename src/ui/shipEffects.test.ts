@@ -22,7 +22,8 @@ it('anchors a discharge at its mount, follows the ship transform and clears afte
 });
 
 it('flashes only new damage, retains a damage outline, and clears when detail is lost', () => {
-  const effects = createShipEffects();
+  let now = 0;
+  const effects = createShipEffects(() => now);
   const part = {
     section: 'forward' as const,
     mount: null,
@@ -38,23 +39,52 @@ it('flashes only new damage, retains a damage outline, and clears when detail is
     point: vec3(5, 0, 0),
     size: vec3(10, 4, 4),
   };
-  effects.update([], [], 0, [part]);
-  effects.update([], [damage], 1, [part]);
+  const at = (time: number, ...args: Parameters<typeof effects.update>) => {
+    now = time;
+    effects.update(...args);
+  };
+  at(0, [], [], [part]);
+  at(1, [], [damage], [part]);
   const flash = effects.element.getObjectByName('Damage flash');
   const scar = effects.element.getObjectByName('Surface damage');
   expect(flash?.visible).toBe(true);
   expect(scar?.visible).toBe(true);
-  effects.update([], [damage], 2, [part]);
+  at(2, [], [damage], [part]);
   expect(flash?.visible).toBe(false);
   expect(scar?.visible).toBe(true);
-  effects.update([], [{ ...damage, wear: 1 }], 3, [part]);
-  effects.update([], [{ ...damage, wear: 1 }], 4, [part]);
+  at(3, [], [{ ...damage, wear: 1 }], [part]);
+  at(4, [], [{ ...damage, wear: 1 }], [part]);
   expect(flash?.visible).toBe(false);
-  effects.update([], [{ ...damage, wear: 1.1 }], 5, [part]);
+  at(5, [], [{ ...damage, wear: 1.1 }], [part]);
   expect(flash?.visible).toBe(true);
-  effects.update([], [], 6, []);
+  at(6, [], [], []);
   expect(scar?.visible).toBe(false);
-  effects.update([], [damage], 7, [part]);
+  at(7, [], [damage], [part]);
+  expect(flash?.visible).toBe(false);
+  effects.dispose();
+});
+
+it('keeps a damage flash for about 0.6 real seconds, however fast the battle runs', () => {
+  let now = 10;
+  const effects = createShipEffects(() => now);
+  const damage = (wear: number) => ({
+    section: 'middle' as const,
+    mount: null,
+    wear,
+    destroyed: false,
+    breached: false,
+    point: vec3(0, 0, 0),
+    size: vec3(10, 4, 4),
+  });
+  effects.update([], [damage(0.1)]);
+  effects.update([], [damage(0.2)]);
+  const flash = effects.element.getObjectByName('Damage flash');
+  // At high time compression many simulated seconds pass between these frames; only real time counts.
+  now = 10.5;
+  effects.update([], [damage(0.2)]);
+  expect(flash?.visible).toBe(true);
+  now = 10.65;
+  effects.update([], [damage(0.2)]);
   expect(flash?.visible).toBe(false);
   effects.dispose();
 });

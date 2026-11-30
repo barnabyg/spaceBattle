@@ -361,7 +361,10 @@ export interface BeamLanding {
   readonly spotRadius: number;
 }
 
-/** A slug or missile striking a ship. */
+/**
+ * A slug or missile striking a ship. It is observed in the step it struck, as the same object on
+ * every look until the next step, so a view can tell an impact it has not shown yet.
+ */
 export interface ImpactLanding {
   /** Where it struck, in the ship's body frame, m. */
   readonly point: Vec3;

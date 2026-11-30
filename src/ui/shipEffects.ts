@@ -16,9 +16,14 @@ const FIRING_COLOURS: Readonly<Record<WeaponFiring['kind'], string>> = {
 /** How many times brighter than the screen's white a discharge or a fresh hit is, so it blooms. */
 const DISCHARGE_GAIN = 5;
 const DAMAGE_FLASH_GAIN = 5;
+/** How long new damage flashes, real s: long enough to see at any time compression. */
+const DAMAGE_FLASH_TIME = 0.6;
 
-/** Local source cues only; these never suggest a beam visible across vacuum or a hit. */
-export const createShipEffects = () => {
+/**
+ * Local source cues only; these never suggest a beam visible across vacuum or a hit. Damage
+ * flashes are timed on `clock`, real seconds.
+ */
+export const createShipEffects = (clock: () => number = () => performance.now() / 1000) => {
   const element = new THREE.Group();
   const sources = new Map<string, THREE.Sprite>();
   const scars = new Map<
@@ -36,9 +41,9 @@ export const createShipEffects = () => {
     update(
       firing: readonly WeaponFiring[] = [],
       damage: readonly SurfaceDamage[] = [],
-      time = 0,
       parts: readonly ShapePart[] = [],
     ) {
+      const time = clock();
       for (const sprite of sources.values()) sprite.visible = false;
       for (const source of firing) {
         const key = `${source.section}/${source.mount}`;
@@ -94,7 +99,8 @@ export const createShipEffects = () => {
           scars.set(key, scar);
         }
         const before = previous.get(key);
-        if (before !== undefined && hit.wear > before + 1e-12) scar.until = time + 0.5;
+        if (before !== undefined && hit.wear > before + 1e-12)
+          scar.until = time + DAMAGE_FLASH_TIME;
         current.set(key, hit.wear);
         scar.outline.visible = !hit.destroyed;
         scar.outline.position.set(hit.point.x, hit.point.y, hit.point.z);
@@ -105,7 +111,7 @@ export const createShipEffects = () => {
           Math.max(10, Math.min(24, Math.max(hit.size.y, hit.size.z) * 2)),
         );
         scar.flash.visible = time < scar.until;
-        scar.flash.material.opacity = Math.max(0, (scar.until - time) / 0.5);
+        scar.flash.material.opacity = Math.max(0, (scar.until - time) / DAMAGE_FLASH_TIME);
       }
       previous = current;
     },
