@@ -6,6 +6,11 @@ instrument's exposure would, so it never vanishes. Anything that gives off light
 a discharge, a hit, glowing armour, a nuclear burst) is brighter than a sunlit hull and spills
 light around itself; a sunlit hull does not.
 
+Shadows and that spill of light need a graphics card. Where the browser draws with the processor
+instead (a virtual machine, a blocked driver, the automated browser tests in CI), both are left
+out and the rest is drawn as before, so the battle keeps its frame rate. The instrument view's
+`data-rendering` attribute says which is in use: `full` or `plain`.
+
 Weapon source cues follow actual discharges at the firing mount: cyan laser glow,
 violet or blue particle discharge, white kinetic flash, pale yellow point defence,
 and green missile launch flare. A cue does not mean the attack hit or damaged anything.

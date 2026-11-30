@@ -11,7 +11,13 @@ import type { BeamKind } from '../sim/events';
 import { HULLS, hullLength } from '../sim/hull';
 import { IDENTITY, type Quat } from '../sim/quaternion';
 import { add, distance, dot, normalize, scale, sub, type Vec3 } from '../sim/vector';
-import { createBloomPipeline, emissive } from './bloomPipeline';
+import {
+  affordableRendering,
+  createBloomPipeline,
+  createPlainPipeline,
+  emissive,
+  type Rendering,
+} from './bloomPipeline';
 import { createBurstFlash, createInterceptFlash } from './burstFlash';
 import { disposeRenderer, disposeScene } from './dispose';
 import { el } from './el';
@@ -422,11 +428,13 @@ const telescopePosition = (munition: MunitionObservation, own: Vec3, contact: Ve
  * along the line of sight from the own ship, with any slugs and missiles in flight seen against
  * it, missiles larger and flaring white while their drives burn. The own ship is drawn in full;
  * the contact only as the sensors make it out (see `createContactModel`), unless test mode hands
- * `update` the enemy's own view of its ship to draw in full. One renderer draws both halves.
+ * `update` the enemy's own view of its ship to draw in full. One renderer draws both halves, with
+ * shadows and bloom (`rendering`) unless the machine has no graphics card to draw them with.
  */
 export const createInstrumentView = (
   sides: readonly SideSetup[],
   colours: readonly string[] = SIDE_COLOURS,
+  rendering?: Rendering,
 ) => {
   const ownSide = sides[0];
   const contactSide = sides[1];
@@ -471,11 +479,13 @@ export const createInstrumentView = (
     contactPane,
   );
 
-  // Pixel ratio 1 keeps two views cheap at 4K. The pipeline smooths edges itself as it draws.
-  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  // Pixel ratio 1 keeps two views cheap at 4K.
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(1);
   renderer.setScissorTest(true);
-  renderer.shadowMap.enabled = true;
+  const full = (rendering ?? affordableRendering(renderer)) === 'full';
+  renderer.shadowMap.enabled = full;
+  element.dataset.rendering = full ? 'full' : 'plain';
   element.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -485,7 +495,7 @@ export const createInstrumentView = (
   const sunlight = new THREE.DirectionalLight('#fff4e0', SUNLIGHT);
   sunlight.position.copy(SUN_DIRECTION).multiplyScalar(SUN_DISTANCE);
   // Hard sunlight and black shadows: a ship shades itself, which is what gives it bulk.
-  sunlight.castShadow = true;
+  sunlight.castShadow = full;
   sunlight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   const ambient = new THREE.AmbientLight('#8090b0', STARLIGHT);
   sunlight.layers.enableAll();
@@ -494,7 +504,7 @@ export const createInstrumentView = (
   const fill = new THREE.DirectionalLight('#aab6cc', 0);
   fill.layers.enableAll();
   scene.add(sunlight, ambient, fill);
-  const pipeline = createBloomPipeline(renderer, scene);
+  const pipeline = (full ? createBloomPipeline : createPlainPipeline)(renderer, scene);
 
   const own = createShipView(scene, ownSide, 1, colours[0] ?? '#ffffff');
   const contact = createShipView(scene, contactSide, 2, colours[1] ?? '#ffffff', false);
