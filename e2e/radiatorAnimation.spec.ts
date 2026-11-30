@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { startFreeBattle, timeCompressionButton } from './freeBattle';
-import { SIMULATION_TEST_TIMEOUT } from './timeouts';
 
 test('radiators visibly extend during deployment, freeze paused and fold on cancellation', async ({
   page,
 }, testInfo) => {
-  // Draws some 600 frames one after another, which a software renderer takes its time over.
-  test.setTimeout(SIMULATION_TEST_TIMEOUT);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.clock.install();
