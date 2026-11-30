@@ -10,6 +10,9 @@ const DULL_RED = 700;
 /** By this temperature it glows at its brightest, white-hot, K. */
 const WHITE_HOT = 3_000;
 
+/** White-hot armour is this many times brighter than the screen's white, so it blooms. */
+const WHITE_HOT_GAIN = 6;
+
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /**
@@ -118,7 +121,8 @@ export const createArmourGlow = () => {
         sprite.position.set(at.x, at.y, at.z);
         // A hotter spot glows larger as well as brighter.
         sprite.scale.setScalar(size * (0.6 + 0.6 * strength));
-        sprite.material.color.setRGB(r, g, b);
+        // Dull red armour barely lights its surroundings; white-hot armour floods them.
+        sprite.material.color.setRGB(r, g, b).multiplyScalar(1 + (WHITE_HOT_GAIN - 1) * strength);
         sprite.material.opacity = 0.35 + 0.65 * strength;
       }
     },

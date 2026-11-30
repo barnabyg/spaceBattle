@@ -4,6 +4,7 @@ import { designComponent, type Design, type SectionKind } from '../sim/design';
 import { resolvedShipAppearance, type ResolvedShipAppearance } from '../sim/exterior';
 import { shipShape, type ShapePart } from '../sim/shape';
 import { NO_AMMUNITION_SPENT } from '../sim/ship';
+import { emissive } from './bloomPipeline';
 import { mountDetail, sectionGeometry, shipSurface } from './shipDetail';
 import { hullFittings } from './shipFittings';
 
@@ -43,6 +44,10 @@ const NOZZLE_LENGTH = 1.6;
 /** The exhaust plume at full thrust is this many nozzle radii long. */
 const PLUME_LENGTH = 14;
 const EXHAUST_COLOUR = '#a9c8ff';
+/** The drive's flame is this many times brighter than the screen's white, so it blooms. */
+const EXHAUST_GAIN = 3.5;
+/** A radiator glowing white-hot is this many times brighter than the screen's white. */
+const RADIATOR_GAIN = 2.5;
 const SRGB = THREE.SRGBColorSpace;
 
 /**
@@ -213,6 +218,7 @@ export const createResolvedShipModel = (
     metalness: 0.3,
     roughness: 0.7,
     emissive: '#000000',
+    emissiveIntensity: RADIATOR_GAIN,
   });
   const trim = new THREE.MeshStandardMaterial({
     color: accent ?? '#9aa5b2',
@@ -368,7 +374,7 @@ export const createResolvedShipModel = (
   const plume = new THREE.Mesh(
     plumeGeometry,
     new THREE.MeshBasicMaterial({
-      color: EXHAUST_COLOUR,
+      color: emissive(EXHAUST_COLOUR, EXHAUST_GAIN),
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -381,7 +387,7 @@ export const createResolvedShipModel = (
   const glow = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: softGlowTexture(),
-      color: EXHAUST_COLOUR,
+      color: emissive(EXHAUST_COLOUR, EXHAUST_GAIN),
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,

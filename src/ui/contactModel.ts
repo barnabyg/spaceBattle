@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ContactDetail, ContactObservation } from '../sim/battle';
 import type { SectionKind } from '../sim/design';
 import type { ShapePart } from '../sim/shape';
+import { emissive } from './bloomPipeline';
 import { heatGlow, softGlowTexture } from './shipModel';
 
 /**
@@ -21,6 +22,11 @@ export interface ContactModelPartData {
 
 const EXHAUST_COLOUR = '#a9c8ff';
 const FIRING_COLOUR = '#ffe2a8';
+/**
+ * How many times brighter than the screen's white a contact's drive flame and firing mounts are,
+ * so they bloom. The dot it is while only its position is known keeps its side's colour exactly.
+ */
+const GLOW_GAIN = 5;
 
 /** The meshes and materials a contact model reuses from one update to the next. */
 interface ContactParts {
@@ -59,11 +65,11 @@ export const createContactModel = (accent?: string): THREE.Group => {
   model.name = 'Contact';
   const hull = new THREE.Group();
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const glow = (colour: string, kind?: ContactModelPartKind) => {
+  const glow = (colour: string, gain: number, kind?: ContactModelPartKind) => {
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: softGlowTexture(),
-        color: colour,
+        color: emissive(colour, gain),
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
@@ -74,9 +80,9 @@ export const createContactModel = (accent?: string): THREE.Group => {
     if (kind) sprite.userData = { kind } satisfies ContactModelPartData;
     return sprite;
   };
-  const dot = glow(accent ?? '#ffffff', 'dot');
+  const dot = glow(accent ?? '#ffffff', 1, 'dot');
   dot.scale.setScalar(0.02);
-  const exhaust = glow(EXHAUST_COLOUR);
+  const exhaust = glow(EXHAUST_COLOUR, GLOW_GAIN);
   exhaust.scale.setScalar(0.03);
   model.add(hull, dot, exhaust);
   models.set(model, {
@@ -103,7 +109,7 @@ export const createContactModel = (accent?: string): THREE.Group => {
       firing: new THREE.MeshStandardMaterial({
         color: '#3a4250',
         emissive: FIRING_COLOUR,
-        emissiveIntensity: 1.5,
+        emissiveIntensity: GLOW_GAIN,
       }),
       radiator: new THREE.MeshStandardMaterial({
         color: '#202226',
