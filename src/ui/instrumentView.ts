@@ -11,6 +11,7 @@ import type { BeamKind } from '../sim/events';
 import { HULLS, hullLength } from '../sim/hull';
 import { IDENTITY, type Quat } from '../sim/quaternion';
 import { add, distance, dot, normalize, scale, sub, type Vec3 } from '../sim/vector';
+import { createBloomPipeline, emissive } from './bloomPipeline';
 import { createBurstFlash, createInterceptFlash } from './burstFlash';
 import { disposeRenderer, disposeScene } from './dispose';
 import { el } from './el';
@@ -37,6 +38,26 @@ import {
 
 /** The sun, far off in this direction (world frame, z up as on the tactical map). */
 const SUN_DIRECTION = new THREE.Vector3(0.55, -0.35, 0.75).normalize();
+/** How far off the sunlight is placed, m: anywhere well outside the ships. */
+const SUN_DISTANCE = 1_000;
+/** The sun's disc is this many times brighter than the screen's white, so it blooms. */
+const SUN_GAIN = 12;
+/** Sunlight on a surface facing it, against which every other light here is judged. */
+const SUNLIGHT = 3.2;
+/**
+ * The most an instrument's exposure brings up a ship seen from its dark side, as light from the
+ * instrument's own direction, against the sunlight: none when the instrument looks at the sunlit
+ * side, so shadows there stay black, and this much when the sun is right behind the ship.
+ */
+const EXPOSURE_FILL = 0.14;
+/**
+ * Starlight: all that reaches a surface the sun does not. Space has no sky to fill shadows in, so
+ * this is just enough to tell a shadowed hull from the black behind it.
+ */
+const STARLIGHT = 0.035;
+/** The sun's shadows are drawn over a box this many ship lengths either side of the ship. */
+const SHADOW_REACH = 1.1;
+const SHADOW_MAP_SIZE = 2_048;
 /** The sky (stars and sun) sits on a sphere this far from the camera, m. */
 const SKY_RADIUS = 400_000;
 const STAR_COUNT = 3_500;
@@ -44,6 +65,13 @@ const STAR_COUNT = 3_500;
 const MAX_SPOTS = 4;
 /** A slug's or missile's impact flash. */
 const HIT_COLOUR = '#fff1c8';
+/**
+ * How many times brighter than the screen's white each kind of light is at its brightest, so it
+ * blooms: an impact or a beam's spot, a nuclear burst, a missile shot down.
+ */
+const HIT_GAIN = 4.5;
+const BURST_GAIN = 24;
+const INTERCEPT_GAIN = 6;
 /** A nuclear burst near a ship lights it from that side, and glows beside it. */
 const BURST_COLOUR = '#fffbe8';
 /** Brightest a burst lights its ship, against the sun's 3. */
@@ -99,7 +127,7 @@ const createSky = () => {
     const r = Math.sqrt(1 - z * z);
     positions.set([r * Math.cos(longitude), r * Math.sin(longitude), z], i * 3);
     // Most stars faint, a few bright; a slight spread of colour from blue-white to amber.
-    const brightness = 0.15 + 0.85 * starRandom() ** 4;
+    const brightness = 0.06 + 0.84 * starRandom() ** 5;
     const warmth = starRandom() - 0.5;
     colours.set(
       [brightness * (1 + 0.15 * warmth), brightness, brightness * (1 - 0.25 * warmth)],
@@ -121,7 +149,7 @@ const createSky = () => {
   const sun = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: softGlowTexture(),
-      color: '#fff6e6',
+      color: emissive('#fff6e6', SUN_GAIN),
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
@@ -167,6 +195,21 @@ const setLayer = (object: THREE.Object3D, layer: number) => {
   object.traverse((o) => {
     o.layers.set(layer);
   });
+  castShadows(object);
+};
+
+/**
+ * Has every solid, lit surface under `object` cast the sun's shadow and take the shadows of the
+ * rest. Glows, plumes and fading debris give or pass light, so they do neither.
+ */
+const castShadows = (object: THREE.Object3D) => {
+  object.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const material: unknown = o.material;
+    const solid = material instanceof THREE.MeshStandardMaterial && !material.transparent;
+    o.castShadow = solid;
+    o.receiveShadow = solid;
+  });
 };
 
 const createShipView = (
@@ -202,7 +245,7 @@ const createShipView = (
   const burstGlow = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: softGlowTexture(),
-      color: BURST_COLOUR,
+      color: emissive(BURST_COLOUR, BURST_GAIN),
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
@@ -211,7 +254,7 @@ const createShipView = (
   const interceptGlow = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: softGlowTexture(),
-      color: INTERCEPT_COLOUR,
+      color: emissive(INTERCEPT_COLOUR, INTERCEPT_GAIN),
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
@@ -314,7 +357,7 @@ const showFlashes = (view: ShipView, look: Pick<ShipAppearance, 'impacts' | 'bea
     sprite.position.set(point.x, point.y, point.z).addScaledVector(outward, size / 2);
     sprite.scale.setScalar(size * (0.85 + 0.3 * Math.random()));
     sprite.material.opacity = strength;
-    sprite.material.color.set(colour);
+    sprite.material.color.set(colour).multiplyScalar(HIT_GAIN);
     if (strength > brightest) {
       brightest = strength;
       view.hitLight.position.copy(sprite.position).addScaledVector(outward, 3);
@@ -357,6 +400,7 @@ const showIntercept = (view: ShipView, shot: { offset: Vec3; strength: number } 
 };
 
 const lineOfSight = new THREE.Vector3();
+const fillFrom = new THREE.Vector3();
 
 /**
  * Where the telescope, looking from `own` at the contact at `contact`, sees a munition against
@@ -427,22 +471,30 @@ export const createInstrumentView = (
     contactPane,
   );
 
-  // Pixel ratio 1 and no shadows keep two views cheap at 4K.
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // Pixel ratio 1 keeps two views cheap at 4K. The pipeline smooths edges itself as it draws.
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.setPixelRatio(1);
   renderer.setScissorTest(true);
+  renderer.shadowMap.enabled = true;
   element.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#000000');
   const sky = createSky();
   scene.add(sky);
-  const sunlight = new THREE.DirectionalLight('#fff4e0', 3);
-  sunlight.position.copy(SUN_DIRECTION).multiplyScalar(1_000);
-  const ambient = new THREE.AmbientLight('#8090b0', 0.3);
+  const sunlight = new THREE.DirectionalLight('#fff4e0', SUNLIGHT);
+  sunlight.position.copy(SUN_DIRECTION).multiplyScalar(SUN_DISTANCE);
+  // Hard sunlight and black shadows: a ship shades itself, which is what gives it bulk.
+  sunlight.castShadow = true;
+  sunlight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  const ambient = new THREE.AmbientLight('#8090b0', STARLIGHT);
   sunlight.layers.enableAll();
   ambient.layers.enableAll();
-  scene.add(sunlight, ambient);
+  // Always present, so the number of lights (and shaders) never changes.
+  const fill = new THREE.DirectionalLight('#aab6cc', 0);
+  fill.layers.enableAll();
+  scene.add(sunlight, ambient, fill);
+  const pipeline = createBloomPipeline(renderer, scene);
 
   const own = createShipView(scene, ownSide, 1, colours[0] ?? '#ffffff');
   const contact = createShipView(scene, contactSide, 2, colours[1] ?? '#ffffff', false);
@@ -526,10 +578,13 @@ export const createInstrumentView = (
     height = element.clientHeight;
     if (width === 0 || height === 0) return;
     renderer.setSize(width, height);
+    // Both halves are the same size, so one pipeline draws both; an odd row is left between them.
     const half = Math.floor(height / 2);
+    if (half === 0) return;
+    pipeline.setSize(width, half);
     ownCamera.aspect = width / half;
     ownCamera.updateProjectionMatrix();
-    contactCamera.aspect = width / (height - half);
+    contactCamera.aspect = width / half;
     contactCamera.updateProjectionMatrix();
   };
   const resizeObserver = new ResizeObserver(resize);
@@ -538,12 +593,26 @@ export const createInstrumentView = (
   let ownPosition: Vec3 | null = null;
   let contactPosition: Vec3 | null = null;
 
-  /** Draws one half: the sky around the camera, then the ship on the camera's layer. */
-  const renderView = (view: THREE.PerspectiveCamera, y: number, h: number) => {
-    sky.position.copy(view.position);
-    renderer.setViewport(0, y, width, h);
-    renderer.setScissor(0, y, width, h);
-    renderer.render(scene, view);
+  /**
+   * Draws one half: the sky around the camera, then the ship on the camera's layer, with the
+   * sun's shadows drawn over a box that just holds that ship.
+   */
+  const renderView = (camera: THREE.PerspectiveCamera, view: ShipView, y: number, h: number) => {
+    sky.position.copy(camera.position);
+    const reach = SHADOW_REACH * view.length;
+    const shadow = sunlight.shadow;
+    shadow.camera.left = shadow.camera.bottom = -reach;
+    shadow.camera.right = shadow.camera.top = reach;
+    shadow.camera.near = SUN_DISTANCE - reach;
+    shadow.camera.far = SUN_DISTANCE + reach;
+    shadow.camera.updateProjectionMatrix();
+    // Offsets of about a shadow texel keep a lit surface from shading itself.
+    shadow.normalBias = (3 * reach) / SHADOW_MAP_SIZE;
+    // How far round to the ship's dark side the camera is: 0 with the sun behind it, 1 facing it.
+    const darkSide = 0.5 - 0.5 * fillFrom.copy(camera.position).normalize().dot(SUN_DIRECTION);
+    fill.position.copy(camera.position);
+    fill.intensity = SUNLIGHT * EXPOSURE_FILL * darkSide ** 2;
+    pipeline.render(camera, 0, y, width, h);
   };
 
   return {
@@ -604,6 +673,7 @@ export const createInstrumentView = (
         } else {
           toQuaternion(seen.orientation ?? IDENTITY, contact.anchor.quaternion);
           updateContactModel(fogged, seen);
+          castShadows(fogged);
           // Never frame an ordinary contact using its undisclosed design dimensions.
           contact.length = contactModelExtent(fogged) ?? 80;
           showFlashes(contact, seen.appearance);
@@ -688,9 +758,10 @@ export const createInstrumentView = (
         contactCamera.lookAt(0, 0, 0);
       }
       const half = Math.floor(height / 2);
+      if (half === 0) return;
       // Viewports count from the bottom: the own ship takes the top half.
-      renderView(ownCamera, height - half, half);
-      renderView(contactCamera, 0, height - half);
+      renderView(ownCamera, own, height - half, half);
+      renderView(contactCamera, contact, 0, half);
     },
     dispose() {
       resizeObserver.disconnect();
@@ -705,6 +776,7 @@ export const createInstrumentView = (
       disposeShipModel(own.model);
       disposeShipModel(contact.model);
       disposeContactModel(fogged);
+      pipeline.dispose();
       disposeScene(scene);
       disposeRenderer(renderer);
     },

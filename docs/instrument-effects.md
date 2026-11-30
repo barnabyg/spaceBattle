@@ -1,5 +1,11 @@
 # Instrument effects
 
+Both instrument images are drawn in hard sunlight: a ship shades itself, and a surface the sun
+does not reach is close to black. Seen from its dark side a ship is brought up a little, as an
+instrument's exposure would, so it never vanishes. Anything that gives off light (a drive flame,
+a discharge, a hit, glowing armour, a nuclear burst) is brighter than a sunlit hull and spills
+light around itself; a sunlit hull does not.
+
 Weapon source cues follow actual discharges at the firing mount: cyan laser glow,
 violet or blue particle discharge, white kinetic flash, pale yellow point defence,
 and green missile launch flare. A cue does not mean the attack hit or damaged anything.

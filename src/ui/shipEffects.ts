@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SurfaceDamage, WeaponFiring } from '../sim/observation';
 import type { ShapePart } from '../sim/shape';
+import { emissive } from './bloomPipeline';
 import { softGlowTexture } from './shipModel';
 
 const FIRING_COLOURS: Readonly<Record<WeaponFiring['kind'], string>> = {
@@ -11,6 +12,10 @@ const FIRING_COLOURS: Readonly<Record<WeaponFiring['kind'], string>> = {
   'point-defence': '#fff3b0',
   launcher: '#99ffcc',
 };
+
+/** How many times brighter than the screen's white a discharge or a fresh hit is, so it blooms. */
+const DISCHARGE_GAIN = 5;
+const DAMAGE_FLASH_GAIN = 5;
 
 /** Local source cues only; these never suggest a beam visible across vacuum or a hit. */
 export const createShipEffects = () => {
@@ -58,7 +63,7 @@ export const createShipEffects = () => {
         sprite.position.set(source.point.x, source.point.y, source.point.z);
         // A generous local glow stays legible when the ship is framed as a whole.
         sprite.scale.setScalar(source.kind === 'launcher' ? 12 : 9);
-        sprite.material.color.set(FIRING_COLOURS[source.kind]);
+        sprite.material.color.set(FIRING_COLOURS[source.kind]).multiplyScalar(DISCHARGE_GAIN);
       }
       const current = new Map(parts.map((p) => [`${p.section}/${p.mount}`, 0]));
       for (const scar of scars.values()) {
@@ -76,7 +81,7 @@ export const createShipEffects = () => {
           const flash = new THREE.Sprite(
             new THREE.SpriteMaterial({
               map: softGlowTexture(),
-              color: '#ff542a',
+              color: emissive('#ff542a', DAMAGE_FLASH_GAIN),
               blending: THREE.AdditiveBlending,
               depthWrite: false,
             }),
