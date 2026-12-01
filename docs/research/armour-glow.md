@@ -1,5 +1,9 @@
 # Armour shedding lasers by glowing (#111)
 
+> Since [charged shots](charged-shots.md), lasers and neutral particle beams fire shots rather than a
+> steady beam. The glow rule below stands, and now bears mostly on charged particle beams: a shot lands
+> far above either limit.
+
 ## Why lasers fire continuously again
 
 Issue [#111](https://github.com/barnabyg/spaceBattle/issues/111) set out to make long-range beam
