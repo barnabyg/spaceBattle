@@ -12,19 +12,27 @@ import {
 } from './battle';
 import { createComputerCaptain } from './captain';
 import { DECISION_INTERVAL, runBattle, withComputerCaptains } from './command';
-import { designComponent, designComponentsOfType, type Design } from './design';
+import {
+  designComponent,
+  designComponentsOfType,
+  type Design,
+  type MountedComponentDesign,
+} from './design';
 import type { Order } from './orders';
-import { IDENTITY } from './quaternion';
+import { IDENTITY, type Quat } from './quaternion';
 import {
   antiMissileTestDesign,
   armedTestDesign,
   defendedTestDesign,
   duelSetup,
   launchingTestDesign,
+  TEST_CHARGED_BEAM,
+  TEST_KINETIC_GUN,
   TEST_LASER,
   TEST_LAUNCHER,
   TEST_NUCLEAR_MISSILE,
   testDesign,
+  testMagazine,
   withComponent,
   withSection,
   armouredAllOver,
@@ -732,6 +740,150 @@ describe('computer captain', () => {
     const order = battle.observe('red').ownShip.manoeuvre;
     expect(order?.goal).toBe('close');
     expect(order?.range).toBeLessThan(LANCE_REACH);
+  });
+});
+
+/** The test laser at a quarter of its power, reaching half as far: about 74,000 km. */
+const LIGHT_LASER = { ...TEST_LASER, beamPower: 100e6 };
+
+/**
+ * A test frigate with a ranged weapon and a close-in one, as the standard armament pairs them:
+ * the light laser and `closeIn`, amidships with a magazine of slugs, out of the way of fire from
+ * ahead, behind `nose` m of ablative armour on its forward section. Its sensor makes out an
+ * enemy's mounts from as far as its laser reaches.
+ */
+const mixedTestDesign = (closeIn: MountedComponentDesign, nose = 0): Design => {
+  const design = withComponent(testDesign(), 'sensor', { aperture: 4, wavelength: 50e-9 });
+  const middle = design.sections.find((section) => section.kind === 'middle');
+  return withSection(
+    withSection(design, 'forward', { armour: { type: 'ablative', thickness: nose } }),
+    'middle',
+    {
+      components: [...(middle?.components ?? []), testMagazine(600)],
+      mounts: [...(middle?.mounts ?? []), LIGHT_LASER, closeIn],
+    },
+  );
+};
+
+describe('computer captain with a ranged and a close-in weapon', () => {
+  /**
+   * Red, 40,000 km from an idle player in the same kind of ship unless given another, so it
+   * cannot outrange it, and drawing away from it at 100 m/s, as after a firing pass; its nose is
+   * towards the player unless given another orientation.
+   */
+  const drawingApart = (
+    red: Design,
+    orientation?: Quat,
+    blue = mixedTestDesign(TEST_KINETIC_GUN),
+  ): BattleSetup => {
+    const setup = duelSetup(blue, red, 40_000 * KM, orientation);
+    const [first, second] = setup.scenario.starts;
+    if (!first || !second) throw new Error('No starts');
+    return {
+      ...setup,
+      scenario: {
+        ...setup.scenario,
+        starts: [first, { ...second, velocity: { x: 100, y: 0, z: 0 } }],
+      },
+    };
+  };
+
+  it.each([
+    [
+      'kinetic gun',
+      TEST_KINETIC_GUN,
+      (e: BattleEvent) => e.type === 'impact' && e.munition === 'slug',
+    ],
+    [
+      'charged particle beam',
+      TEST_CHARGED_BEAM,
+      (e: BattleEvent) => e.type === 'hit' && e.attack === 'charged-particle',
+    ],
+  ] as const)(
+    'makes firing passes on an enemy it cannot outrange, bringing its %s to bear',
+    (_, closeIn, landed) => {
+      // Two of the same ship, the computer commanding both, well inside their lasers' reach.
+      const design = mixedTestDesign(closeIn, 0.3);
+      const setup = duelSetup(design, design, 40_000 * KM);
+      const battle = withComputerCaptains(
+        createBattle({
+          ...setup,
+          sides: setup.sides.map((side) => ({ ...side, commander: 'computer' as const })),
+        }),
+      );
+      battle.advance(10);
+      const red = battle.observe('red').ownShip;
+      // Its laser reaches too far for a short-ranged ship, and no further than its enemy's.
+      expect(red.weapons.lasers[0]?.effectiveRange).toBeGreaterThan(60_000 * KM);
+      // Rather than settle at 0.3 of that, 22,000 km, where only its laser bears, it builds
+      // speed straight at the enemy for a pass.
+      expect(red.manoeuvre).toBeNull();
+      expect(red.attitude?.mode).toBe('direction');
+      const events: BattleEvent[] = [];
+      while (!events.some(landed)) {
+        if (battle.time > 12 * HOUR || battle.outcome) throw new Error('It never came to bear');
+        events.push(...battle.advance(60));
+      }
+      expect(events.filter(landed).length).toBeGreaterThan(0);
+    },
+    60_000, // Simulates hours of battle; takes a few seconds.
+  );
+
+  it('out of firing passes, settles to fight on with its laser rather than withdraw', () => {
+    // Blue, idle, carries the same laser, so red cannot outrange it. The ships start drawing
+    // apart, as after a pass, and red has too little delta-v above its reserve for another.
+    const blue = mixedTestDesign(TEST_KINETIC_GUN);
+    /** A design holding back all its delta-v but 50 m/s. */
+    const spent = (design: Design): Design => ({
+      ...design,
+      reserve: createBattle(drawingApart(design)).observe('red').ownShip.deltaV - 50,
+    });
+    // With delta-v to spare it turns back for a pass.
+    const fresh = withComputerCaptains(createBattle(drawingApart(blue)));
+    fresh.advance(10);
+    expect(fresh.observe('red').ownShip.manoeuvre).toBeNull();
+    expect(fresh.observe('red').ownShip.attitude?.mode).toBe('direction');
+
+    const battle = withComputerCaptains(createBattle(drawingApart(spent(blue))));
+    const events = battle.advance(10);
+    const red = battle.observe('red').ownShip;
+    expect(red.deltaV).toBeGreaterThan(red.reserve);
+    expect(red.withdrawing).toBe(false);
+    expect(events.some((e) => e.type === 'withdrawal')).toBe(false);
+    expect(red.manoeuvre?.goal).toBe('close');
+    const reach = red.weapons.lasers[0]?.effectiveRange ?? 0;
+    expect(red.manoeuvre?.range).toBeCloseTo(0.3 * reach, -3);
+
+    // With only the gun, it has nothing to fight with from there, and withdraws as before.
+    const gunOnly = withSection(blue, 'middle', {
+      mounts: (blue.sections.find((s) => s.kind === 'middle')?.mounts ?? []).filter(
+        (mount) => mount.type !== 'laser',
+      ),
+    });
+    const short = withComputerCaptains(createBattle(drawingApart(spent(gunOnly))));
+    expect(short.advance(10).find((e) => e.type === 'withdrawal')).toMatchObject({
+      side: 'red',
+      reason: 'no-pass',
+    });
+  });
+
+  it('past the enemy and unable to turn back for another pass, withdraws', () => {
+    // Red has the delta-v for another pass, but faces away from the enemy and its thrusters
+    // cannot turn it round. Its enemy's laser is behind armour and a slab of the hull, so the
+    // battle lasts.
+    const red = withComponent(mixedTestDesign(TEST_KINETIC_GUN), 'thrusters', { torque: 0 });
+    const blue = armouredAllOver(withSection(testDesign(), 'engine', { mounts: [LIGHT_LASER] }));
+    const battle = withComputerCaptains(createBattle(drawingApart(red, IDENTITY, blue)));
+    const events = [...battle.advance(20 * 60)];
+    expect(battle.observe('red').ownShip.turnRoundTime).toBe(Infinity);
+    // It gives itself half an hour to bring its opening speed down...
+    expect(battle.observe('red').ownShip.withdrawing).toBe(false);
+    events.push(...battle.advance(15 * 60));
+    // ...then leaves rather than drift on out of the battle for good.
+    expect(events.find((e) => e.type === 'withdrawal')).toMatchObject({
+      side: 'red',
+      reason: 'no-pass',
+    });
   });
 });
 
