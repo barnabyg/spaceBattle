@@ -439,7 +439,7 @@ describe('battle runner', () => {
     expect(compressed.time).toBe(realTime.time);
     // Red is the computer's: it targets blue and manoeuvres. Blue waits for the player's orders.
     const red = realTime.observe('red').ownShip;
-    expect(red.weapons).toMatchObject({ target: 'blue', mode: 'fire-freely' });
+    expect(red.weapons.target).toBe('blue');
     expect(red.manoeuvre).not.toBeNull();
     expect(realTime.observe('blue').ownShip.weapons.target).toBeNull();
     expect(compressed.observe('red')).toStrictEqual(realTime.observe('red'));

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { armamentDepartures } from '../shipyard/armament';
 import { designCost } from '../shipyard/cost';
 import { buildDesign } from '../shipyard/shipyard';
 import { BALANCE } from './balance';
@@ -21,6 +22,13 @@ describe('opponent specifications', () => {
       );
     }
   });
+
+  it.each(OPPONENTS.map((o) => [o.specification.name, o] as const))(
+    '%s keeps to the standard armament of its hull size and carries a defence',
+    (_, opponent) => {
+      expect(armamentDepartures(opponent.design)).toEqual([]);
+    },
+  );
 
   it.each(OPPONENTS.map((o) => [o.specification.name, o] as const))(
     '%s builds into a valid design within its tier’s budget',

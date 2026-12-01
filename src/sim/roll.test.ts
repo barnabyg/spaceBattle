@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { effectiveRange } from './beams';
 import { createBattle, type Battle, type BattleSetup, type OwnShipObservation } from './battle';
 import { withComputerCaptains } from './command';
@@ -119,14 +119,14 @@ describe('rolling to spread beam heat', () => {
   it('is used by a computer captain under beam fire it cannot answer, and dropped in its reach', () => {
     // Blue, the player's, fires its long-reaching laser at red's computer Torch.
     const run = (range: number) => {
-      const setup: BattleSetup = duelSetup(armedTestDesign(), handMadeDesign('torch'), range);
+      const setup: BattleSetup = duelSetup(armedTestDesign(), archetypeDesign('torch'), range);
       const battle = withComputerCaptains(createBattle(setup));
       battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
       battle.advance(10);
       return own(battle, 'red');
     };
     const torchReach = effectiveRange(
-      handMadeDesign('torch')
+      archetypeDesign('torch')
         .sections.flatMap((s) => s.mounts)
         .find((m) => m.type === 'charged-particle-beam') as never,
     );

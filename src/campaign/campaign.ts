@@ -51,7 +51,10 @@ export interface Campaign {
   readonly shipsBuilt: number;
 }
 
-/** The ready-made designs a new campaign offers: a laser, a gun and a missile frigate. */
+/**
+ * The ready-made designs a new campaign offers: three frigates, one with a laser and a gun, one
+ * with a gun and a few missiles, and one with missiles and a charged particle beam.
+ */
 const STARTER_DESIGNS = ['lance', 'sling', 'quiver'] as const;
 
 /** A new campaign: starting credits, the starter designs and an empty hangar. */

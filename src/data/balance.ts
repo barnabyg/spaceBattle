@@ -15,17 +15,17 @@ export interface Tier {
 
 /**
  * The game's balance numbers in one place: what things cost, and what the campaign's tiers field
- * and pay. Prices are in credits; a modest frigate costs about 8 million.
+ * and pay. Prices are in credits; a frigate costs about 9 to 10 million, a cruiser about 28 million and a battleship about 77 million.
  */
 export const BALANCE = {
   /** The campaign's tiers, easiest first. */
   tiers: [
-    { tier: 1, budget: 8.5e6, skill: 'low', reward: 3e6 },
-    { tier: 2, budget: 10e6, skill: 'medium', reward: 5e6 },
-    { tier: 3, budget: 26e6, skill: 'high', reward: 12e6 },
+    { tier: 1, budget: 9e6, skill: 'low', reward: 3e6 },
+    { tier: 2, budget: 11e6, skill: 'medium', reward: 5e6 },
+    { tier: 3, budget: 29e6, skill: 'high', reward: 12e6 },
   ] satisfies readonly Tier[],
   /** What a new campaign starts with, credits: enough for a modest frigate and a little over. */
-  startingCredits: 9e6,
+  startingCredits: 10.5e6,
   /**
    * Repairs cost this share of the price of new for the share of each component, armour and
    * structure that is wrecked.

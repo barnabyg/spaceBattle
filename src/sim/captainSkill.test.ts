@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { effectiveRange } from './beams';
 import {
   createBattle,
@@ -64,9 +64,9 @@ describe('computer captain skill', () => {
     'at %s skill withdraws from a battle it cannot win',
     (skill) => {
       // With no slugs its guns are no use against the Lance.
-      const empty = withComponent(handMadeDesign('sling'), 'magazine', { slugs: 0 });
+      const empty = withComponent(archetypeDesign('sling'), 'magazine', { slugs: 0 });
       const battle = againstIdlePlayer(
-        duelSetup(handMadeDesign('lance'), empty, 100_000 * KM),
+        duelSetup(archetypeDesign('lance'), empty, 100_000 * KM),
         skill,
       );
       const events = battle.advance(10);

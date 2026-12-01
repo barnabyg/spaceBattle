@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chooseSide, startFreeBattle } from './freeBattle';
+import { chooseSide, offerArchetypes, startFreeBattle } from './freeBattle';
 
 test('a free battle goes from the main menu through setup and the battle to its result', async ({
   page,
@@ -53,6 +53,7 @@ test('a free battle goes from the main menu through setup and the battle to its 
 test('the chosen scenario sets where the ships start and is kept for the next battle', async ({
   page,
 }) => {
+  await offerArchetypes(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Free battle' }).click();
   const scenario = page.getByLabel('Scenario');
@@ -63,9 +64,12 @@ test('the chosen scenario sets where the ships start and is kept for the next ba
   await expect(page.getByLabel('Starting geometry')).toHaveText(
     '215,087 km apart · relative speed 4.00 km/s · closing at 4.00 km/s',
   );
-  // The separation follows the designs chosen: two Torches start at the 40,000 km minimum.
+  // The separation follows the designs chosen: two ships with only a charged particle beam
+  // start at the 40,000 km minimum.
   const sides = ['Blue', 'Red'].map((name) => page.getByRole('region', { name: `${name} side` }));
-  for (const side of sides) await side.getByLabel('Design').selectOption({ label: 'Torch' });
+  for (const side of sides) {
+    await side.getByLabel('Design').selectOption({ label: 'Torch archetype' });
+  }
   await expect(page.getByLabel('Starting geometry')).toContainText('40,000 km apart');
   await sides[0]?.getByLabel('Design').selectOption({ label: 'Lance' });
   await sides[1]?.getByLabel('Design').selectOption({ label: 'Bastion' });

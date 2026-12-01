@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { HAND_MADE_DESIGNS, handMadeDesign } from '../data/designs';
+import { HAND_MADE_DESIGNS, handMadeDesign, NEW_SPECIFICATION } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import type { Design } from '../sim/design';
 import { catalogueComponent } from '../data/components';
-import { buildDesign, specificationOf } from '../shipyard/shipyard';
+import { buildDesign } from '../shipyard/shipyard';
 import { shipShape } from '../sim/shape';
 import { createBattle } from '../sim/battle';
 import { armedTestDesign, duelSetup, testDesign } from '../sim/testing';
@@ -199,7 +200,8 @@ describe('ship model', () => {
       return JSON.stringify(sizes);
     };
     expect(new Set(HAND_MADE_DESIGNS.map(outline)).size).toBe(HAND_MADE_DESIGNS.length);
-    const base = specificationOf(handMadeDesign('lance'));
+    // What the shipyard starts a new design from: a frigate with one laser.
+    const base = NEW_SPECIFICATION;
     const laser = buildDesign({ ...base, name: 'Player laser' }).design;
     const gun = buildDesign({
       ...base,
@@ -218,7 +220,8 @@ describe('ship model', () => {
 
   it('gives equipment families different primary silhouettes on the same hull', () => {
     const silhouette = (id: string, section: string) => {
-      const model = createShipModel(handMadeDesign(id));
+      // One kind of weapon each, so each shows its own family's shape.
+      const model = createShipModel(archetypeDesign(id));
       const part = meshesOf(model, 'section').find((mesh) => mesh.userData.section === section);
       const size = new THREE.Box3().setFromObject(part ?? model).getSize(new THREE.Vector3());
       disposeShipModel(model);
@@ -239,7 +242,8 @@ describe('ship model', () => {
   });
 
   it.each(['bastion', 'torch'])('fits the deep prow of %s ahead of its folded radiators', (id) => {
-    const model = createShipModel(handMadeDesign(id));
+    // The twin-laser ram and the charged particle beam keel, on ships with nothing else forward.
+    const model = createShipModel(archetypeDesign(id));
     const bow = meshesOf(model, 'section').find((mesh) => mesh.userData.section === 'forward');
     if (!bow) throw new Error('Missing forward section');
     model.updateMatrixWorld(true);

@@ -1,4 +1,12 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
+
+/** The archetype designs' data files (see `ARCHETYPE_DESIGNS`), read as the browser will. */
+const ARCHETYPES = new URL('../src/data/archetypes/', import.meta.url);
+const archetypes = readdirSync(ARCHETYPES).map(
+  (file) =>
+    JSON.parse(readFileSync(new URL(file, ARCHETYPES), 'utf8')) as { id: string; name: string },
+);
 
 /** One side's choices on the free battle setup screen; anything left out keeps its default. */
 export interface SideChoice {
@@ -14,6 +22,23 @@ export const chooseSide = async (page: Page, side: 'Blue' | 'Red', choice: SideC
     await region.getByLabel('Commander').selectOption({ label: choice.commander });
   }
 };
+
+/**
+ * Offers the archetype designs, ships that each fight one way only, in setup beside the hand-made
+ * ones, as if saved from the shipyard: each is named after its hand-made namesake, as in
+ * "Lance archetype". Call it before the page loads.
+ */
+export const offerArchetypes = (page: Page) =>
+  page.addInitScript(
+    (saved) => {
+      localStorage.setItem('space-battle.designs', JSON.stringify(saved));
+    },
+    archetypes.map((design) => ({
+      ...design,
+      id: `archetype-${design.id}`,
+      name: `${design.name} archetype`,
+    })),
+  );
 
 /** The battle screen's time compression buttons, slowest first. */
 export const timeCompressionButtons = (page: Page) =>

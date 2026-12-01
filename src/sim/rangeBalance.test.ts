@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import {
   HEAD_ON,
   OPENING_PASS,
@@ -16,8 +16,8 @@ const KM = 1_000;
 const HOUR = 3_600;
 
 // The original loadouts isolate changes to tactics from the stock weapon rebalance.
-const legacyLance = withComponent(handMadeDesign('lance'), 'laser', { aperture: 4 });
-const legacyBastion = withComponent(handMadeDesign('bastion'), 'laser', {
+const legacyLance = withComponent(archetypeDesign('lance'), 'laser', { aperture: 4 });
+const legacyBastion = withComponent(archetypeDesign('bastion'), 'laser', {
   aperture: 4,
   beamPower: 400e6,
   efficiency: 0.4,
@@ -65,7 +65,7 @@ describe('responding to standoff fire', () => {
     // Head-on, the Sling's attack run wears half its nose away some 20,000 km out. Closing at
     // over 12 km/s, its guns reach the Lance within the 30 minutes a withdrawal would still
     // spend under fire, so it keeps on, as before it turned away and coasted past unarmed.
-    const designs = [handMadeDesign('sling'), handMadeDesign('lance')] as const;
+    const designs = [archetypeDesign('sling'), archetypeDesign('lance')] as const;
     const battle = withComputerCaptains(
       createBattle({
         seed: 1,
@@ -114,8 +114,8 @@ describe('responding to standoff fire', () => {
   describe.each(STARTING_SCENARIOS)('$name', (scenario) => {
     it('gives the cruiser first effective fire against a starter laser', () => {
       const setup = duelSetup(
-        handMadeDesign('lance'),
-        handMadeDesign('bastion'),
+        archetypeDesign('lance'),
+        archetypeDesign('bastion'),
         scenario.separation,
       );
       const battle = lanceAttack(setup, scenario, 1);
@@ -128,8 +128,8 @@ describe('responding to standoff fire', () => {
 
     it('lets the gunboat close under fire, rolling its ablative nose, and survive', () => {
       const setup = duelSetup(
-        handMadeDesign('lance'),
-        handMadeDesign('sling'),
+        archetypeDesign('lance'),
+        archetypeDesign('sling'),
         scenario.separation,
       );
       const battle = lanceAttack(setup, scenario, 1);
@@ -154,7 +154,7 @@ describe('responding to standoff fire', () => {
 });
 
 const reproduction = (skill: CaptainSkill = 'medium') => {
-  const setup = duelSetup(legacyLance, handMadeDesign('sling'), OPENING_PASS.separation);
+  const setup = duelSetup(legacyLance, archetypeDesign('sling'), OPENING_PASS.separation);
   return lanceAttack(
     { ...setup, sides: setup.sides.map((side) => (side.id === 'red' ? { ...side, skill } : side)) },
     OPENING_PASS,
@@ -207,8 +207,8 @@ describe('massive weapon-range mismatches', () => {
     const target = withSection(testDesign(), 'forward', {
       armour: { type: 'ablative', thickness: 1 },
     });
-    const fighting = createBattle(duelSetup(handMadeDesign('lance'), target, 100_000 * KM));
-    const running = createBattle(duelSetup(handMadeDesign('lance'), target, 100_000 * KM));
+    const fighting = createBattle(duelSetup(archetypeDesign('lance'), target, 100_000 * KM));
+    const running = createBattle(duelSetup(archetypeDesign('lance'), target, 100_000 * KM));
     for (const battle of [fighting, running]) {
       battle.giveOrder('blue', { type: 'radiators', deployed: true });
       battle.giveOrder('blue', { type: 'burn', throttle: 1, duration: 300 });
@@ -226,8 +226,8 @@ describe('massive weapon-range mismatches', () => {
 
   it('can complete an early withdrawal with worn armour before entering a known long-range threat', () => {
     // A larger telescope makes the threat known before its weapon can reach Sling.
-    const sling = withComponent(handMadeDesign('sling'), 'sensor', { aperture: 40 });
-    const setup = duelSetup(handMadeDesign('lance'), sling, 170_000 * KM);
+    const sling = withComponent(archetypeDesign('sling'), 'sensor', { aperture: 40 });
+    const setup = duelSetup(archetypeDesign('lance'), sling, 170_000 * KM);
     const condition = createBattle(setup).observe('red').ownShip.condition;
     const battle = withComputerCaptains(
       createBattle({
@@ -259,7 +259,7 @@ describe('massive weapon-range mismatches', () => {
   }, 30_000);
 
   it('does not infer a beam disadvantage from unresolved enemy weapons', () => {
-    const setup = duelSetup(handMadeDesign('lance'), handMadeDesign('torch'), 300_000 * KM);
+    const setup = duelSetup(archetypeDesign('lance'), archetypeDesign('torch'), 300_000 * KM);
     const battle = withComputerCaptains(createBattle(setup));
     battle.advance(10);
     expect(battle.observe('red').ownShip.manoeuvre).not.toBeNull();

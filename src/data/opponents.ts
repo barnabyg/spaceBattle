@@ -5,7 +5,7 @@ import { catalogueComponent } from './components';
 /** A hand-written opponent for the campaign: a specification the shipyard builds, for a tier. */
 export interface Opponent {
   readonly tier: number;
-  /** How it fights, in a few words, such as "missile boat" or "laser brawler". */
+  /** How it fights, in a few words, such as "missile boat with a gun and anti-missile missiles". */
   readonly style: string;
   readonly specification: ShipSpecification;
   /** Its specification built by the shipyard. */
@@ -60,16 +60,26 @@ const opponent = (tier: number, style: string, specification: ShipSpecification)
 
 /**
  * The campaign's opponents, a few for each tier. Each is built within its tier's budget (see
- * `BALANCE.tiers`); the higher tiers field better designs under more skilled captains.
+ * `BALANCE.tiers`) and keeps to the standard armament of its hull size (see `armamentDepartures`);
+ * the higher tiers field better designs under more skilled captains.
  */
 export const OPPONENTS: readonly Opponent[] = [
   opponent(
     1,
-    'laser brawler',
+    'laser frigate with a gun and point defence',
     specify(
       'Corsair',
       'frigate',
-      [...FRIGATE, 'radiator-light', 'radiator-light', 'laser-400'],
+      [
+        ...FRIGATE,
+        'radiator-light',
+        'radiator-light',
+        'laser-400',
+        'kinetic-gun',
+        'magazine-slugs',
+        'point-defence',
+        'magazine-rounds',
+      ],
       [
         ['heavy', 0.012],
         ['ablative', 0.02],
@@ -80,7 +90,7 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     1,
-    'gunship',
+    'gunboat with missiles and a coolant shield',
     specify(
       'Jackal',
       'frigate',
@@ -89,6 +99,32 @@ export const OPPONENTS: readonly Opponent[] = [
         'radiator-light',
         'radiator-light',
         'kinetic-gun',
+        'magazine-slugs',
+        'launcher',
+        'magazine-spike-6',
+        'coolant-shield',
+      ],
+      [
+        ['heavy', 0.012],
+        ['ablative', 0.02],
+        ['ablative', 0.02],
+      ],
+      400e3,
+    ),
+  ),
+  opponent(
+    1,
+    'missile boat with a gun and anti-missile missiles',
+    specify(
+      'Hornet',
+      'frigate',
+      [
+        ...FRIGATE,
+        'radiator-light',
+        'radiator-light',
+        'launcher',
+        'magazine-spike-12',
+        'magazine-wasp-16',
         'kinetic-gun',
         'magazine-slugs',
       ],
@@ -101,27 +137,19 @@ export const OPPONENTS: readonly Opponent[] = [
     ),
   ),
   opponent(
-    1,
-    'missile boat',
-    specify(
-      'Hornet',
-      'frigate',
-      [...FRIGATE, 'radiator-light', 'radiator-light', 'launcher', 'launcher', 'magazine-spike-12'],
-      [
-        ['heavy', 0.012],
-        ['ablative', 0.02],
-        ['ablative', 0.02],
-      ],
-      400e3,
-    ),
-  ),
-  opponent(
     2,
-    'particle beam brawler',
+    'particle beam brawler with a laser and a coolant shield',
     specify(
       'Brand',
       'frigate',
-      [...FRIGATE, 'radiator-light', 'radiator-light', 'charged-particle-beam'],
+      [
+        ...FRIGATE,
+        'radiator-light',
+        'radiator-light',
+        'charged-particle-beam',
+        'laser-400',
+        'coolant-shield',
+      ],
       [
         ['ablative', 0.08],
         ['ablative', 0.02],
@@ -132,11 +160,19 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     2,
-    'shielded laser brawler',
+    'shielded laser frigate with a gun',
     specify(
       'Aegis',
       'frigate',
-      [...FRIGATE, 'radiator-light', 'radiator-light', 'laser-500', 'magnetic-shield'],
+      [
+        ...FRIGATE,
+        'radiator-light',
+        'radiator-light',
+        'laser-500',
+        'kinetic-gun',
+        'magazine-slugs',
+        'magnetic-shield',
+      ],
       [
         ['ablative', 0.05],
         ['ablative', 0.02],
@@ -147,7 +183,7 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     2,
-    'laser picket with point defence',
+    'laser and particle beam picket with point defence',
     specify(
       'Picket',
       'frigate',
@@ -156,6 +192,7 @@ export const OPPONENTS: readonly Opponent[] = [
         'radiator-light',
         'radiator-light',
         'laser-500',
+        'charged-particle-beam',
         'point-defence',
         'point-defence',
         'magazine-rounds',
@@ -170,11 +207,20 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     3,
-    'laser cruiser',
+    'laser cruiser with a particle beam and coolant shields',
     specify(
       'Paladin',
       'cruiser',
-      [...CRUISER, 'radiator-heavy', 'radiator-heavy', 'laser-long-range', 'laser-500'],
+      [
+        ...CRUISER,
+        'radiator-heavy',
+        'radiator-heavy',
+        'laser-long-range',
+        'laser-500',
+        'charged-particle-beam',
+        'coolant-shield',
+        'coolant-shield',
+      ],
       [
         ['heavy', 0.008],
         ['ablative', 0.015],
@@ -185,7 +231,7 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     3,
-    'missile and laser cruiser',
+    'missile and laser cruiser with a gun and anti-missile missiles',
     specify(
       'Trident',
       'cruiser',
@@ -194,9 +240,11 @@ export const OPPONENTS: readonly Opponent[] = [
         'radiator-heavy',
         'radiator-heavy',
         'launcher-fast',
-        'launcher-fast',
         'magazine-spike-12',
+        'magazine-wasp-16',
         'laser-long-range',
+        'kinetic-gun',
+        'magazine-slugs',
       ],
       [
         ['heavy', 0.008],

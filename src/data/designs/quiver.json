@@ -18,6 +18,36 @@
           "capacity": 20000000000,
           "maxCharge": 500000000,
           "maxDischarge": 5000000000
+        },
+        {
+          "type": "magazine",
+          "mass": 6000,
+          "missiles": 16,
+          "missile": {
+            "name": "Wasp",
+            "dryMass": 150,
+            "propellantMass": 150,
+            "thrust": 60000,
+            "exhaustVelocity": 20000,
+            "warhead": {
+              "type": "fragmentation",
+              "fragments": 8000,
+              "fragmentMass": 0.004,
+              "burstDistance": 100,
+              "spread": 0.25
+            }
+          }
+        }
+      ],
+      "mounts": [
+        {
+          "type": "charged-particle-beam",
+          "mass": 40000,
+          "beamPower": 800000000,
+          "efficiency": 0.5,
+          "aperture": 1,
+          "divergence": 1e-7,
+          "particleEnergy": 4e-9
         }
       ]
     },
@@ -80,12 +110,7 @@
         {
           "type": "launcher",
           "mass": 8000,
-          "reloadTime": 30
-        },
-        {
-          "type": "launcher",
-          "mass": 8000,
-          "reloadTime": 30
+          "reloadTime": 20
         }
       ]
     },

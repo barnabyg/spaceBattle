@@ -35,16 +35,17 @@
   <main></main>
   <script type="module">
     import * as THREE from 'three';
-    import { HAND_MADE_DESIGNS, handMadeDesign } from '/src/data/designs.ts';
+    import { HAND_MADE_DESIGNS, NEW_SPECIFICATION } from '/src/data/designs.ts';
     import { createShipModel, disposeShipModel } from '/src/ui/shipModel.ts';
     import { hullLength, HULLS } from '/src/sim/hull.ts';
     import { shipShape } from '/src/sim/shape.ts';
-    import { buildDesign, specificationOf } from '/src/shipyard/shipyard.ts';
+    import { buildDesign } from '/src/shipyard/shipyard.ts';
     import { catalogueComponent } from '/src/data/components.ts';
     import { SIDE_COLOURS } from '/src/ui/mapStyle.ts';
 
     const custom = new URLSearchParams(location.search).has('custom');
-    const spec = specificationOf(handMadeDesign('lance'));
+    // What the shipyard starts a new design from: a frigate with one laser.
+    const spec = NEW_SPECIFICATION;
     const laser = buildDesign({ ...spec, name: 'Player laser' }).design;
     const gun = buildDesign({
       ...spec,

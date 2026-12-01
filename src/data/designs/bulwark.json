@@ -1,23 +1,23 @@
 {
   "id": "bulwark",
   "name": "Bulwark",
-  "hullSize": "frigate",
-  "propellantMass": 400000,
+  "hullSize": "battleship",
+  "propellantMass": 5600000,
   "reserve": 10000,
   "sections": [
     {
       "kind": "forward",
       "armour": {
-        "type": "heavy",
-        "thickness": 0.012
+        "type": "ablative",
+        "thickness": 0.06
       },
       "components": [
         {
           "type": "capacitor",
-          "mass": 10000,
-          "capacity": 20000000000,
-          "maxCharge": 500000000,
-          "maxDischarge": 5000000000
+          "mass": 30000,
+          "capacity": 60000000000,
+          "maxCharge": 1500000000,
+          "maxDischarge": 15000000000
         },
         {
           "type": "magazine",
@@ -37,15 +37,61 @@
               "spread": 0.25
             }
           }
+        },
+        {
+          "type": "magazine",
+          "mass": 6000,
+          "missiles": 16,
+          "missile": {
+            "name": "Wasp",
+            "dryMass": 150,
+            "propellantMass": 150,
+            "thrust": 60000,
+            "exhaustVelocity": 20000,
+            "warhead": {
+              "type": "fragmentation",
+              "fragments": 8000,
+              "fragmentMass": 0.004,
+              "burstDistance": 100,
+              "spread": 0.25
+            }
+          }
+        },
+        {
+          "type": "magazine",
+          "mass": 12000,
+          "slugs": 600
+        },
+        {
+          "type": "magazine",
+          "mass": 3000,
+          "rounds": 40000
         }
       ],
       "mounts": [
         {
           "type": "sensor",
-          "mass": 4000,
-          "aperture": 4,
+          "mass": 8000,
+          "aperture": 6,
           "wavelength": 5e-8,
-          "trackingError": 3e-9
+          "trackingError": 2e-9
+        },
+        {
+          "type": "kinetic-gun",
+          "mass": 25000,
+          "slugMass": 5,
+          "muzzleVelocity": 30000,
+          "efficiency": 0.5,
+          "rateOfFire": 0.1
+        },
+        {
+          "type": "charged-particle-beam",
+          "mass": 40000,
+          "beamPower": 800000000,
+          "efficiency": 0.5,
+          "aperture": 1,
+          "divergence": 1e-7,
+          "particleEnergy": 4e-9
         }
       ]
     },
@@ -53,24 +99,46 @@
       "kind": "middle",
       "armour": {
         "type": "ablative",
-        "thickness": 0.02
+        "thickness": 0.04
       },
       "components": [
         {
           "type": "thrusters",
-          "mass": 20000,
-          "torque": 8000000
+          "mass": 250000,
+          "torque": 400000000
         },
         {
           "type": "reactor",
-          "mass": 40000,
-          "output": 2000000000,
+          "mass": 330000,
+          "output": 15000000000,
           "efficiency": 0.75
         },
         {
+          "type": "capacitor",
+          "mass": 30000,
+          "capacity": 60000000000,
+          "maxCharge": 1500000000,
+          "maxDischarge": 15000000000
+        },
+        {
           "type": "magazine",
-          "mass": 28000,
-          "missiles": 6,
+          "mass": 56000,
+          "missiles": 12,
+          "missile": {
+            "name": "Spike",
+            "dryMass": 1500,
+            "propellantMass": 2500,
+            "thrust": 150000,
+            "exhaustVelocity": 25000,
+            "warhead": {
+              "type": "kinetic"
+            }
+          }
+        },
+        {
+          "type": "magazine",
+          "mass": 56000,
+          "missiles": 12,
           "missile": {
             "name": "Spike",
             "dryMass": 1500,
@@ -86,40 +154,65 @@
       "mounts": [
         {
           "type": "radiator",
-          "mass": 15000,
-          "deployedArea": 12000,
-          "retractedArea": 600,
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
           "emissivity": 0.9
         },
         {
           "type": "radiator",
-          "mass": 15000,
-          "deployedArea": 12000,
-          "retractedArea": 600,
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
           "emissivity": 0.9
         },
         {
-          "type": "launcher",
-          "mass": 8000,
-          "reloadTime": 20
+          "type": "radiator",
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
+          "emissivity": 0.9
         },
         {
-          "type": "launcher",
-          "mass": 8000,
-          "reloadTime": 20
-        },
-        {
-          "type": "launcher",
-          "mass": 8000,
-          "reloadTime": 20
+          "type": "radiator",
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
+          "emissivity": 0.9
         },
         {
           "type": "laser",
-          "mass": 25000,
-          "beamPower": 400000000,
-          "efficiency": 0.4,
-          "aperture": 2.5,
+          "minimumHullSize": "cruiser",
+          "mass": 60000,
+          "beamPower": 500000000,
+          "efficiency": 0.3,
+          "aperture": 4,
           "wavelength": 2.5e-7
+        },
+        {
+          "type": "launcher",
+          "mass": 8000,
+          "reloadTime": 20
+        },
+        {
+          "type": "point-defence",
+          "mass": 8000,
+          "roundMass": 0.05,
+          "muzzleVelocity": 5000,
+          "efficiency": 0.5,
+          "roundsPerBurst": 20,
+          "burstRate": 5,
+          "dispersion": 0.002
+        },
+        {
+          "type": "point-defence",
+          "mass": 8000,
+          "roundMass": 0.05,
+          "muzzleVelocity": 5000,
+          "efficiency": 0.5,
+          "roundsPerBurst": 20,
+          "burstRate": 5,
+          "dispersion": 0.002
         }
       ]
     },
@@ -127,15 +220,15 @@
       "kind": "engine",
       "armour": {
         "type": "ablative",
-        "thickness": 0.02
+        "thickness": 0.04
       },
       "components": [
         {
           "type": "drive",
-          "mass": 80000,
-          "thrust": 2000000,
-          "exhaustVelocity": 150000,
-          "power": 1500000000,
+          "mass": 900000,
+          "thrust": 18000000,
+          "exhaustVelocity": 120000,
+          "power": 11000000000,
           "wasteHeatFraction": 0.1
         }
       ]

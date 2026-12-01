@@ -1,6 +1,6 @@
 import { radiativeLimit } from './heat';
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { OPENING_PASS, scenarioFor } from '../data/scenarios';
 import {
   createBattle,
@@ -37,12 +37,12 @@ const HOUR = 3_600;
 
 const reachOf = (design: Design) =>
   Math.max(...designComponentsOfType(design, 'laser').map(effectiveRange));
-const LANCE_REACH = reachOf(handMadeDesign('lance'));
-const BASTION_REACH = reachOf(handMadeDesign('bastion'));
+const LANCE_REACH = reachOf(archetypeDesign('lance'));
+const BASTION_REACH = reachOf(archetypeDesign('bastion'));
 
 /** Two hand-made designs at rest `range` apart, both commanded by the computer. */
 const computerDuel = (blue: string, red: string, range: number): BattleSetup => {
-  const setup = duelSetup(handMadeDesign(blue), handMadeDesign(red), range);
+  const setup = duelSetup(archetypeDesign(blue), archetypeDesign(red), range);
   return { ...setup, sides: setup.sides.map((side) => ({ ...side, commander: 'computer' })) };
 };
 
@@ -105,7 +105,11 @@ describe('computer captain', () => {
   });
 
   it('leaves a player side to the player', () => {
-    const battle = againstIdlePlayer(handMadeDesign('lance'), handMadeDesign('bastion'), 1e5 * KM);
+    const battle = againstIdlePlayer(
+      archetypeDesign('lance'),
+      archetypeDesign('bastion'),
+      1e5 * KM,
+    );
     battle.advance(60);
     const player = battle.observe('blue').ownShip;
     expect(player.manoeuvre).toBeNull();
@@ -118,8 +122,8 @@ describe('computer captain', () => {
 
   it('outranging its enemy, holds just inside its own reach, where its laser only heats ablative armour', () => {
     const battle = againstIdlePlayer(
-      handMadeDesign('lance'),
-      handMadeDesign('bastion'),
+      archetypeDesign('lance'),
+      archetypeDesign('bastion'),
       200_000 * KM,
     );
     battle.advance(10);
@@ -152,13 +156,13 @@ describe('computer captain', () => {
 
   it('outranged, makes firing passes: drive first, no braking under fire, back only while it can afford it', () => {
     // An idle Bastion, armoured so heavily that the passes cannot finish it.
-    let target = handMadeDesign('bastion');
+    let target = archetypeDesign('bastion');
     for (const kind of ['forward', 'middle', 'engine'] as const) {
       target = withSection(target, kind, { armour: { type: 'ablative', thickness: 2 } });
     }
     const battle = againstIdlePlayer(
       target,
-      withComponent(handMadeDesign('lance'), 'sensor', { aperture: 6 }),
+      withComponent(archetypeDesign('lance'), 'sensor', { aperture: 6 }),
       200_000 * KM,
     );
     battle.advance(10);
@@ -217,7 +221,7 @@ describe('computer captain', () => {
     // Rather than fly through so fast that it coasts tens of thousands of kilometres out of the
     // fight before it can turn back, it slows outside its guns' reach to a speed it can turn
     // round from within it, and does not brake once inside.
-    const sling = handMadeDesign('sling');
+    const sling = archetypeDesign('sling');
     const setup = duelSetup(sling, sling, 0);
     const battle = withComputerCaptains(
       createBattle({ ...setup, scenario: scenarioFor(OPENING_PASS, [sling, sling]) }),
@@ -253,7 +257,7 @@ describe('computer captain', () => {
   }, 60_000); // Simulates hours of battle; takes a few seconds.
 
   it('holds its kinetic guns until the enemy is too close to dodge their slugs, then hits', () => {
-    const battle = againstIdlePlayer(testDesign(), handMadeDesign('sling'), 5_000 * KM);
+    const battle = againstIdlePlayer(testDesign(), archetypeDesign('sling'), 5_000 * KM);
     battle.advance(10);
     let red = battle.observe('red').ownShip;
     const reach = red.weapons.kineticGuns[0]?.effectiveRange ?? 0;
@@ -278,7 +282,11 @@ describe('computer captain', () => {
 
   it('dodges slugs fired from too far off to hit a ship that moves', () => {
     // A player in the Sling fires at the computer's Torch from 25,000 km, inside its guns' reach.
-    const battle = againstIdlePlayer(handMadeDesign('sling'), handMadeDesign('torch'), 25_000 * KM);
+    const battle = againstIdlePlayer(
+      archetypeDesign('sling'),
+      archetypeDesign('torch'),
+      25_000 * KM,
+    );
     battle.giveOrder('blue', {
       type: 'weapons',
       target: 'red',
@@ -297,7 +305,7 @@ describe('computer captain', () => {
     // A player in a Sling fires freely from the start of an opening pass, as far off as its fire
     // control allows. Dodging only what would hit, the computer's Sling keeps to its course
     // between pushes rather than turning back and forth, and comes within its own guns' reach.
-    const sling = handMadeDesign('sling');
+    const sling = archetypeDesign('sling');
     const setup = duelSetup(sling, sling, 0);
     const battle = withComputerCaptains(
       createBattle({ ...setup, scenario: scenarioFor(OPENING_PASS, [sling, sling]) }),
@@ -320,7 +328,7 @@ describe('computer captain', () => {
   }, 60_000); // Simulates hours of battle; takes a few seconds.
 
   it('closes within the short reach of its charged particle beam and fires it', () => {
-    const battle = againstIdlePlayer(testDesign(), handMadeDesign('torch'), 60_000 * KM);
+    const battle = againstIdlePlayer(testDesign(), archetypeDesign('torch'), 60_000 * KM);
     battle.advance(10);
     let red = battle.observe('red').ownShip;
     const reach = red.weapons.particleBeams[0]?.effectiveRange ?? 0;
@@ -342,7 +350,7 @@ describe('computer captain', () => {
   }, 20_000);
 
   it('launches a salvo of missiles once the enemy is within their reach, and another once it lands', () => {
-    const quiver = handMadeDesign('quiver');
+    const quiver = archetypeDesign('quiver');
     const far = againstIdlePlayer(testDesign(), quiver, 200_000 * KM);
     expect(far.advance(60).some((e) => e.type === 'launch')).toBe(false);
 
@@ -367,7 +375,7 @@ describe('computer captain', () => {
   });
 
   it('keeps automatic missile defence on, and launches its anti-ship missiles at the enemy', () => {
-    const bulwark = handMadeDesign('bulwark');
+    const bulwark = archetypeDesign('bulwark');
     const battle = againstIdlePlayer(testDesign(), bulwark, 30_000 * KM);
     battle.giveOrder('red', { type: 'anti-missile', automatic: false });
     const launches = battle.advance(10).filter((e) => e.type === 'launch');
@@ -385,8 +393,8 @@ describe('computer captain', () => {
   it('faces anti-missile missiles that shoot down its missiles without any order', () => {
     // An idle player in the Bulwark gives no orders; its automatic missile defence is on.
     const battle = againstIdlePlayer(
-      handMadeDesign('bulwark'),
-      handMadeDesign('quiver'),
+      archetypeDesign('bulwark'),
+      archetypeDesign('quiver'),
       40_000 * KM,
     );
     const events: BattleEvent[] = [];
@@ -428,8 +436,8 @@ describe('computer captain', () => {
   it('faces point defence that shoots down its missiles without any order', () => {
     // An idle player in the Rampart gives no orders; its point defence is on missiles from the start.
     const battle = againstIdlePlayer(
-      handMadeDesign('rampart'),
-      handMadeDesign('quiver'),
+      archetypeDesign('rampart'),
+      archetypeDesign('quiver'),
       40_000 * KM,
     );
     const events: BattleEvent[] = [];
@@ -490,7 +498,7 @@ describe('computer captain', () => {
       (e: BattleEvent) => e.type === 'hit' && e.attack === 'neutral-particle',
     ],
   ])('fires its %s at the enemy ship', (_, design, at, landed) => {
-    const battle = againstIdlePlayer(testDesign(), handMadeDesign(design), at * KM);
+    const battle = againstIdlePlayer(testDesign(), archetypeDesign(design), at * KM);
     const events = until(battle, (e) => 'attacker' in e && e.attacker === 'red' && landed(e), HOUR);
     expect(events.find(landed)).toMatchObject({ attacker: 'red', target: 'blue' });
   });
@@ -576,13 +584,13 @@ describe('computer captain', () => {
 
   it('heads for its fighting range from far off faster than its autopilot would', () => {
     // At the autopilot's own cruising speed it would take over nine hours to get there.
-    const battle = againstIdlePlayer(testDesign(), handMadeDesign('torch'), 200_000 * KM);
+    const battle = againstIdlePlayer(testDesign(), archetypeDesign('torch'), 200_000 * KM);
     until(battle, (e) => e.type === 'hit' && e.attacker === 'red', 7 * HOUR);
     expect(battle.observe('red').ownShip.deltaV).toBeGreaterThan(0);
   }, 20_000);
 
   it('deploys its radiators when it runs hot, and retracts them once cool', () => {
-    const setup = duelSetup(handMadeDesign('lance'), handMadeDesign('bastion'), 300_000 * KM);
+    const setup = duelSetup(archetypeDesign('lance'), archetypeDesign('bastion'), 300_000 * KM);
     const observation = createBattle(setup).observe('red');
     const withHeat = (
       temperature: number,
@@ -621,7 +629,7 @@ describe('computer captain', () => {
   it('raises its shields in a fight only against weapons they counter, and lowers them after', () => {
     /** The shields order the computer in red gives at a range against blue's design. */
     const shieldsOrder = (blue: string, red: string, at: number) => {
-      const setup = duelSetup(handMadeDesign(blue), handMadeDesign(red), at);
+      const setup = duelSetup(archetypeDesign(blue), archetypeDesign(red), at);
       return createComputerCaptain(redOf(setup))
         .decide(createBattle(setup).observe('red'))
         .find((order) => order.type === 'shields');
@@ -636,7 +644,7 @@ describe('computer captain', () => {
     expect(shieldsOrder('torch', 'rime', 1_000 * KM)).toEqual({ type: 'shields', raised: false });
 
     // Lowered out of reach, it raises them again as the enemy closes, ranked above the drive.
-    const setup = duelSetup(handMadeDesign('torch'), handMadeDesign('ward'), 1_000 * KM);
+    const setup = duelSetup(archetypeDesign('torch'), archetypeDesign('ward'), 1_000 * KM);
     const battle = createBattle(setup);
     battle.giveOrder('red', { type: 'shields', raised: false });
     battle.giveOrder('red', {
@@ -671,7 +679,8 @@ describe('computer captain', () => {
   it('closes in when nothing has happened for a while', () => {
     // With a drive of a newton neither ship gets anywhere, so Bastion cannot reach its standoff
     // range.
-    const stuck = (id: string): Design => withComponent(handMadeDesign(id), 'drive', { thrust: 1 });
+    const stuck = (id: string): Design =>
+      withComponent(archetypeDesign(id), 'drive', { thrust: 1 });
     const setup = duelSetup(stuck('lance'), stuck('bastion'), 250_000 * KM);
     const battle = runBattle(
       { ...setup, sides: setup.sides.map((side) => ({ ...side, commander: 'computer' })) },

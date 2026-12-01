@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { STARTING_SCENARIOS } from '../data/scenarios';
 import { createBattle, type BattleEvent } from './battle';
 import { withComputerCaptains } from './command';
@@ -55,7 +55,7 @@ export const describeRangeBalanceEvaluation = (
     it.each(CASES.filter((_, i) => i % parts === part))(
       '$blue / $red: $scenario.id, seed $seed',
       ({ blue, red, scenario, seed }) => {
-        const setup = duelSetup(handMadeDesign(blue), handMadeDesign(red), scenario.separation);
+        const setup = duelSetup(archetypeDesign(blue), archetypeDesign(red), scenario.separation);
         const battle = withComputerCaptains(
           createBattle({
             ...setup,

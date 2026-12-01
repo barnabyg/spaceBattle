@@ -1,5 +1,9 @@
 # Kinetic guns at close range (#124)
 
+> The designs named here are the game's designs as they were then, each with one kind of
+> weapon. The hand-made designs have since taken on a standard armament (see the README); the
+> older ones are kept for tests in `src/data/archetypes/`.
+
 ## Why the Sling lost
 
 After the firing-pass work (#114), the Sling reached within about 1,000 km of most beam ships but

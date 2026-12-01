@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { startFreeBattle } from './freeBattle';
+import { offerArchetypes, startFreeBattle } from './freeBattle';
 
-test('Lance hides unfitted equipment and keeps incoming munition readouts', async ({ page }) => {
-  await startFreeBattle(page);
+test('a ship with only a laser hides unfitted equipment and keeps incoming munition readouts', async ({
+  page,
+}) => {
+  await offerArchetypes(page);
+  await startFreeBattle(page, { blue: { design: 'Lance archetype' } });
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   for (const name of [

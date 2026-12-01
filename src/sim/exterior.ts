@@ -118,15 +118,16 @@ export const hullIdentity = (design: Design, section: SectionKind): HullIdentity
   const lasers = count('laser');
   const cap = (value: number) => Math.min(2.4, value);
 
+  // The bow follows the ranged weapons first, then the close-in ones: a ship that carries both
+  // kinds is known by what it fights with from afar.
   const bow = (): HullProfile => {
     if (launchers && lasers) return 'wedge';
     if (launchers) return nuclear ? 'lobes' : 'booms';
     if (neutral) return 'spindle';
-    if (charged) return 'keel';
-    if (kinetic) return 'hammerhead';
-    if (defence || magnetic || coolant) return 'plain';
     if (lasers > 1) return 'ram';
-    return lasers ? 'fork' : 'plain';
+    if (charged) return 'keel';
+    if (lasers) return 'fork';
+    return kinetic ? 'hammerhead' : 'plain';
   };
   const stern = (): HullProfile => {
     if (magnetic) return 'collar';
