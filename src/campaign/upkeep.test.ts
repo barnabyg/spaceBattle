@@ -93,12 +93,13 @@ describe('repairs and restocking between battles', () => {
       propellantMass: 300e3,
       magazines: full.magazines.map((m) => ({ ...m, missiles: 8 })),
     }));
-    // 100 t of propellant at 0.2 cr/kg, and four 4 t Spike missiles at 10 cr/kg.
-    expect(restockCost(ship(campaign))).toBeCloseTo(100e3 * 0.2 + 4 * 4e3 * 10, 3);
+    // 100 t of propellant at 0.2 cr/kg, and four 4 t Spike missiles and eight 300 kg Wasp
+    // anti-missile missiles at 10 cr/kg.
+    expect(restockCost(ship(campaign))).toBeCloseTo(100e3 * 0.2 + (4 * 4e3 + 8 * 300) * 10, 3);
     const restocked = restockShip(campaign, 'ship-1');
     expect(restocked.credits).toBeCloseTo(campaign.credits - restockCost(ship(campaign)), 3);
     expect(ship(restocked).condition.propellantMass).toBe(400e3);
-    expect(ship(restocked).condition.magazines.map((m) => m.missiles)).toEqual([12]);
+    expect(ship(restocked).condition.magazines.map((m) => m.missiles)).toEqual([16, 12]);
     expect(restockCost(ship(restocked))).toBe(0);
   });
 

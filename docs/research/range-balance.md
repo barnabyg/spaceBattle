@@ -1,5 +1,9 @@
 # Closing through a weapon-range disadvantage
 
+> The designs named here are the game's designs as they were then, each with one kind of
+> weapon. The hand-made designs have since taken on a standard armament (see the README); the
+> older ones are kept for tests in `src/data/archetypes/`.
+
 ## Starting just out of reach
 
 Issue [#106](https://github.com/barnabyg/spaceBattle/issues/106) starts battles 1.3 times the

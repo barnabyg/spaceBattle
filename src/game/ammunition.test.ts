@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { createBattle } from '../sim/battle';
 import { duelSetup, gunnedTestDesign, testDesign } from '../sim/testing';
 import { ammunitionStocks } from './ammunition';
@@ -13,16 +13,16 @@ const stocksOf = (design: Parameters<typeof duelSetup>[0]) =>
 
 describe('ammunition stocks', () => {
   it('lists only the kinds of ammunition a design carries', () => {
-    expect(stocksOf(handMadeDesign('sling')).map((s) => s.name)).toEqual(['Slugs']);
-    expect(stocksOf(handMadeDesign('quiver')).map((s) => s.name)).toEqual(['Missiles']);
-    expect(stocksOf(handMadeDesign('bulwark')).map((s) => s.name)).toEqual([
+    expect(stocksOf(archetypeDesign('sling')).map((s) => s.name)).toEqual(['Slugs']);
+    expect(stocksOf(archetypeDesign('quiver')).map((s) => s.name)).toEqual(['Missiles']);
+    expect(stocksOf(archetypeDesign('bulwark')).map((s) => s.name)).toEqual([
       'Missiles',
       'Anti-missile missiles',
     ]);
-    expect(stocksOf(handMadeDesign('rampart')).map((s) => s.name)).toEqual([
+    expect(stocksOf(archetypeDesign('rampart')).map((s) => s.name)).toEqual([
       'Point defence rounds',
     ]);
-    expect(stocksOf(handMadeDesign('lance'))).toEqual([]);
+    expect(stocksOf(archetypeDesign('lance'))).toEqual([]);
   });
 
   it('is plentiful, then low at a quarter of a load or less, then empty', () => {

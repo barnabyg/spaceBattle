@@ -147,6 +147,18 @@ _Avoid_: Blip, track, target
 **Weapon**:
 Any component that damages or destroys an enemy ship or munition.
 
+**Ranged weapon**:
+A weapon that fights from tens of thousands of km: a laser, a neutral particle beam, or a launcher with missiles to fire at ships.
+_Avoid_: Long-range weapon, standoff weapon, main battery
+
+**Close-in weapon**:
+A weapon that must get near to count: a charged particle beam, or a kinetic gun, whose slugs can be dodged from further off. Point defence is not one; it is a defence.
+_Avoid_: Short-range weapon, secondary weapon, brawling weapon
+
+**Standard armament**:
+What the game's own designs carry for their hull size: a frigate one ranged and one close-in weapon, a cruiser two of one kind and one of the other, a battleship two of each, counted by mount; and every one at least one defence beyond its armour, out of point defence, a shield and anti-missile missiles. The shipyard does not hold the player's designs to it.
+_Avoid_: Loadout, weapon fit
+
 **Laser**:
 A weapon powered by the ship that fires a continuous beam of light; its light travels at light speed and its beam spreads with distance, so it weakens with range until armour can shed it by glowing.
 

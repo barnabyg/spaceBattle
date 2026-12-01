@@ -91,8 +91,9 @@ The battle story also says when a kind of ammunition runs low (a quarter of a lo
 it runs out. Once the ship has nothing left that can reach the enemy, every weapon lost or out of
 ammunition, and none of its own slugs or missiles is still on its way, a bold line says "We have
 nothing left to fight with. Withdraw, or end the battle." and time compression drops to 1×. To
-check, start a free battle as Sling against a computer Lance in **Head-on**, select **Fire
-freely** and **Long-range slugs**, and raise time compression until the magazine is empty.
+check, start a free battle as Sling against a computer Lance in **Head-on**, launch all six
+missiles, select **Fire freely** and **Long-range slugs**, and raise time compression until the
+magazine is empty.
 
 **Damage control**: in the **Damage** tab, each damaged component that a field repair can help has a
 **Repair** button. The crew then restore it at 0.2% integrity a second up to 75%, one component at a
@@ -150,9 +151,10 @@ Incoming munition readouts remain available on every design; counts of the ship'
 in flight appear only on a design that carries them. The **Weapons** tab shows a gauge for each
 kind of ammunition the ship carries (slugs, point defence rounds, missiles, anti-missile
 missiles): a bar of what is left of a full load, amber at a quarter or less and marked
-**Empty** when gone. A Sling shows only its slug gauge. To check, start with **Lance**:
-there should be no shields, missile launch or point defence controls. Start another battle
-with **Rime** to see shields, **Bulwark** for anti-missile missiles or **Rampart** for point defence.
+**Empty** when gone. A Rime shows only its slug gauge, and a Torch, which carries no
+ammunition, none. To check, start with **Lance**: there should be point defence controls but no
+shields or missile launch controls. Start another battle with **Rime** to see shields and no
+point defence controls, or **Bulwark** for anti-missile missiles.
 Selecting a priority moves that system and shifts the others. Systems before **Capacitors** can
 use stored energy; systems after it rely on reactor power. Bars show the previous simulation
 step's supply against demand, with exact power and percentage or **No demand** alongside them.
@@ -214,10 +216,9 @@ arrives in microseconds and tears machinery apart without melting it, so 100 kJ 
 wrecks a component or a section's structure, where a beam needs 1 MJ per kilogram. A computer
 captain whose armour is half worn on an attack run or firing pass presses on if it will reach its
 own weapons' range within 30 minutes. A withdrawal would keep it under fire that long anyway.
-Further out, it withdraws as before. To check it, start a free battle in **Head-on** with both
-sides computer captains, a Sling against a Lance, and raise time compression. The Sling should take
-laser fire for hours on the way in, then disable or destroy the Lance within a few slugs once
-inside about 600 km.
+Further out, it withdraws as before. The captain tests cover it with a ship armed only with
+kinetic guns closing on a lone laser (`src/sim/rangeBalance.test.ts`); no hand-made design is
+that single-minded any more, so there is no free battle that shows it reliably.
 
 Kinetic guns under **Fire freely** hold their slugs until the enemy is close enough that they
 arrive within 20 seconds, 600 km for the Sling's guns: a ship that moves can dodge anything
@@ -260,6 +261,32 @@ about half a second. Pause and start another deployment, then retract to cancel 
 On Windows, double-click `run.bat` in the repository root. It installs the dependencies on first run, then starts the game in Firefox; close its window to stop the game. From a terminal, `npm run dev` does the same once dependencies are installed.
 
 The game opens on the main menu. Choose **Free battle**, pick a **Scenario** for where the ships start (an opening pass, head-on, crossing or pursuit, in empty deep space, starting just out of reach: 1.3 times the longest reach of either ship's weapons apart, never closer than 40,000 km and never further than 300,000 km; setup shows the separation for the chosen designs), a hand-made design for Blue and Red and whether the player or the computer commands each side, and for a computer side its **Captain skill**, then **Start battle**. When the battle ends, the result screen leads back to setup with the same choices.
+
+The game's own designs keep to a **standard armament** for their hull size. A weapon is either
+**ranged** (a laser, a neutral particle beam, or a launcher with missiles to fire at ships) or
+**close-in** (a charged particle beam or a kinetic gun), and they count by mount: a frigate
+carries one of each, a cruiser two of one kind and one of the other, and a battleship two of
+each. Every design also carries at least one defence beyond its armour: point defence, a shield
+or anti-missile missiles. The campaign's opponents keep to the same standard. The shipyard does
+not hold your own designs to it.
+
+| Design  | Hull size  | Ranged weapons                                     | Close-in weapons                   | Defences                                       |
+| ------- | ---------- | -------------------------------------------------- | ---------------------------------- | ---------------------------------------------- |
+| Lance   | Frigate    | 500 MW laser                                       | Kinetic gun                        | Point defence                                  |
+| Sling   | Frigate    | Launcher, 6 Spike missiles                         | Kinetic gun                        | Coolant shield                                 |
+| Quiver  | Frigate    | Fast launcher, 12 Spike missiles                   | Charged particle beam              | 16 Wasp anti-missile missiles                  |
+| Needle  | Frigate    | Neutral particle beam                              | Kinetic gun                        | Point defence                                  |
+| Bastion | Cruiser    | 2 long-range lasers                                | Kinetic gun                        | 2 point defence                                |
+| Torch   | Cruiser    | 500 MW laser                                       | 2 charged particle beams           | 3 coolant shields                              |
+| Rime    | Cruiser    | Long-range laser, neutral particle beam            | Kinetic gun                        | 3 coolant shields                              |
+| Pyre    | Cruiser    | 2 fast launchers, 16 Ember nuclear missiles        | Charged particle beam              | 2 point defence                                |
+| Rampart | Battleship | 2 long-range lasers                                | 2 kinetic guns                     | 4 point defence, 3 coolant shields             |
+| Bulwark | Battleship | Fast launcher, 24 Spike missiles; long-range laser | Kinetic gun, charged particle beam | 32 Wasp anti-missile missiles, 2 point defence |
+| Ward    | Battleship | Long-range laser, neutral particle beam            | 2 charged particle beams           | Magnetic shield, 3 coolant shields             |
+
+A frigate costs about 9 to 10.5 million credits, a cruiser 26 to 29 million and a battleship 77
+to 78 million. To check, open **Free battle** and choose each design in turn: the summary beside
+it should list the hull size, weapons and defences above.
 
 A low-skill computer captain reconsiders its plan only every 20 seconds, does not dodge, leaves power and heat alone and always closes in; a medium one manages power and heat and keeps out of reach of an enemy it outranges; a high one also turns its best armour to the enemy and withdraws with some reserve to spare. Every computer captain knows the enemy only through its sensors, and withdraws once it has nothing left to fight with or reaches its reserve.
 
@@ -361,7 +388,7 @@ In battle, the captain of a player side hears only what reaches their own hull, 
 
 **Shipyard** on the main menu designs ships. Name the class, choose a hull size, add components from the catalogue, and set each section's armour, the propellant and the reserve. The shipyard places the components itself (the reactor buried in the middle, weapons spread over the sections, radiators along the middle's sides); choose a section for any component to place it there by hand, or **Place all automatically** to undo that. It shows each section's volume used, the mass, cost, delta-v and acceleration, anything that makes the design invalid, and a model of it. **Save design** keeps a valid design, as "<name> class", in the browser; free battle setup offers saved designs beside the hand-made ones. **Export** saves a design to a file to keep or share, and **Import design** reads one back, from this or an older version of the game.
 
-**Campaign** on the main menu starts a campaign, or goes back to the one under way until the page is closed. Nothing is saved automatically: **Save campaign** on the hub saves it to a file, and **Load campaign** on the main menu carries it on from one, including files from older versions of the game. It starts with 9,000,000 credits, enough for one modest frigate, and three ready-made designs (Lance, Sling and Quiver). The hub shows the credits, the **hangar** of ships owned, the designs to build (the campaign's own and any saved in the shipyard, which **Shipyard** opens) and the three **tiers** to fight: each sets the opponent's design budget and captain skill, and what a win pays. Choose a ship and **Fight tier** _n_ to fight an opponent of that tier, picked with the starting scenario by the campaign; a win pays the tier's reward and a loss pays nothing. A ship comes back from battle as the battle left it. Between battles each ship in the hangar shows what its damage costs to repair (half the price of new for what is wrecked) and its used propellant and ammunition to restock; **Repair** pays for the share of the damage set beside it, and **Restock** fills it up again. Damage not repaired, and anything not restocked, is still missing in the ship's next battle. **Refit** converts a ship to another design on the same hull size, paying for the components the new design adds plus labour (a fifth of all its components and armour); whatever comes out is scrapped for nothing, and what stays keeps its damage. **Sell** (click twice to confirm) pays a quarter of what the ship would cost new, less its repairs and restocking. A ship destroyed, stranded or forfeited is gone from the hangar; the credits stay. Only a ship able to fight (one the battle would not count lost at the start, with delta-v beyond its reserve) can be sent into battle. The campaign is over when no ship can fight, none can be made able to fight (by restocking, the smallest repair of 1%, or both) with the credits and what selling the others would raise, and no design can be built with the credits and what selling every ship would raise; **New campaign** starts again.
+**Campaign** on the main menu starts a campaign, or goes back to the one under way until the page is closed. Nothing is saved automatically: **Save campaign** on the hub saves it to a file, and **Load campaign** on the main menu carries it on from one, including files from older versions of the game. It starts with 10,500,000 credits, enough for one frigate, and three ready-made designs (Lance, Sling and Quiver). The hub shows the credits, the **hangar** of ships owned, the designs to build (the campaign's own and any saved in the shipyard, which **Shipyard** opens) and the three **tiers** to fight: each sets the opponent's design budget and captain skill, and what a win pays. Choose a ship and **Fight tier** _n_ to fight an opponent of that tier, picked with the starting scenario by the campaign; a win pays the tier's reward and a loss pays nothing. A ship comes back from battle as the battle left it. Between battles each ship in the hangar shows what its damage costs to repair (half the price of new for what is wrecked) and its used propellant and ammunition to restock; **Repair** pays for the share of the damage set beside it, and **Restock** fills it up again. Damage not repaired, and anything not restocked, is still missing in the ship's next battle. **Refit** converts a ship to another design on the same hull size, paying for the components the new design adds plus labour (a fifth of all its components and armour); whatever comes out is scrapped for nothing, and what stays keeps its damage. **Sell** (click twice to confirm) pays a quarter of what the ship would cost new, less its repairs and restocking. A ship destroyed, stranded or forfeited is gone from the hangar; the credits stay. Only a ship able to fight (one the battle would not count lost at the start, with delta-v beyond its reserve) can be sent into battle. The campaign is over when no ship can fight, none can be made able to fight (by restocking, the smallest repair of 1%, or both) with the credits and what selling the others would raise, and no design can be built with the credits and what selling every ship would raise; **New campaign** starts again.
 
 Before each campaign battle an intelligence report shows what the ship's **intelligence components** learned about the enemy: a **long-range scanner** shows its whole design, and a **signal interceptor** cracks a random selection of facts about it (hull size, drive thrust, reactor, delta-v, each section's armour, weapons, missiles and shields), as many as its quality allows (3 of 10 for the basic one, 7 for the advanced). Without either the ship goes in blind. The computer's side gathers intelligence by the same rules. Both are in the shipyard's catalogue; a damaged one works less well, and a wrecked one not at all.
 

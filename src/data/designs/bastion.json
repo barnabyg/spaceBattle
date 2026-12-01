@@ -18,6 +18,16 @@
           "capacity": 60000000000,
           "maxCharge": 1500000000,
           "maxDischarge": 15000000000
+        },
+        {
+          "type": "magazine",
+          "mass": 12000,
+          "slugs": 600
+        },
+        {
+          "type": "magazine",
+          "mass": 3000,
+          "rounds": 40000
         }
       ],
       "mounts": [
@@ -27,6 +37,14 @@
           "aperture": 6,
           "wavelength": 5e-8,
           "trackingError": 2e-9
+        },
+        {
+          "type": "kinetic-gun",
+          "mass": 25000,
+          "slugMass": 5,
+          "muzzleVelocity": 30000,
+          "efficiency": 0.5,
+          "rateOfFire": 0.1
         }
       ]
     },
@@ -81,6 +99,26 @@
           "efficiency": 0.3,
           "aperture": 4,
           "wavelength": 2.5e-7
+        },
+        {
+          "type": "point-defence",
+          "mass": 8000,
+          "roundMass": 0.05,
+          "muzzleVelocity": 5000,
+          "efficiency": 0.5,
+          "roundsPerBurst": 20,
+          "burstRate": 5,
+          "dispersion": 0.002
+        },
+        {
+          "type": "point-defence",
+          "mass": 8000,
+          "roundMass": 0.05,
+          "muzzleVelocity": 5000,
+          "efficiency": 0.5,
+          "roundsPerBurst": 20,
+          "burstRate": 5,
+          "dispersion": 0.002
         }
       ]
     },

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { handMadeDesign } from '../data/designs';
+import { archetypeDesign } from '../data/testing';
 import { designSummary } from './designSummary';
 
-const summaryOf = (id: string) => new Map(designSummary(handMadeDesign(id)));
+const summaryOf = (id: string) => new Map(designSummary(archetypeDesign(id)));
 const numberOf = (text: string | undefined) => Number((text ?? '').replace(/[^\d.]/g, ''));
 
 describe('design summary', () => {

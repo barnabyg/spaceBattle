@@ -4,19 +4,25 @@ The ships share an industrial hull with recessed machinery and exposed drive har
 Their equipment determines the shape of the prow, the shoulders and the stern. The same
 loadout produces the same outline on stock, imported and shipyard designs.
 
-| Design  | Intended identity                                             |
-| ------- | ------------------------------------------------------------- |
-| Lance   | Two slender prongs diverge at the nose                        |
-| Bastion | A deep chisel bow and broad shoulders aft of the laser mounts |
-| Sling   | A blunt hammerhead crosses the forward hull                   |
-| Quiver  | Parallel side booms frame two long openings beside the nose   |
-| Pyre    | Three banded drums cluster around the lower prow              |
-| Torch   | A swept dorsal sail balances a deep forward keel              |
-| Needle  | A single long, narrow spindle projects from the bow           |
-| Rampart | A stepped aft tower rises above a short conventional bow      |
-| Ward    | An open polygonal collar surrounds the drive section          |
-| Rime    | Two swept vanes spread out behind the radiator banks          |
-| Bulwark | A single broad arrowhead tapers to a point ahead of the hull  |
+| Design  | Intended identity                                                           |
+| ------- | --------------------------------------------------------------------------- |
+| Lance   | Two slender prongs diverge at the nose; a stepped tower rises aft           |
+| Sling   | Parallel side booms frame the nose; two swept vanes spread out aft          |
+| Quiver  | Parallel side booms frame the nose; a swept dorsal sail stands aft          |
+| Needle  | A long, narrow spindle projects from the bow; a stepped tower rises aft     |
+| Bastion | A deep chisel bow, broad shoulders aft of the laser mounts and an aft tower |
+| Torch   | A deep forward keel; two swept vanes spread out aft                         |
+| Rime    | A long spindle projects from the bow; two swept vanes spread out aft        |
+| Pyre    | Three banded drums cluster around the lower prow; a stepped tower rises aft |
+| Rampart | A deep chisel bow and broad shoulders; two swept vanes spread out aft       |
+| Bulwark | A broad arrowhead tapers to a point ahead of the hull; a stepped tower aft  |
+| Ward    | A long spindle projects from the bow; an open collar surrounds the drive    |
+
+The hand-made designs have since taken on a standard armament for their hull size (see the
+README), so most now carry two kinds of weapon and a defence, and their outlines combine the
+forms above: the bow follows the ranged weapons first, then the close-in ones, and the stern
+the defences. The designs as they were for
+#69, one form each, are kept for tests in `src/data/archetypes/`.
 
 ## Representative renders
 

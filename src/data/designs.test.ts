@@ -10,7 +10,8 @@ import {
   type SectionKind,
 } from '../sim/design';
 import { designBeamWeapons } from '../sim/weapons';
-import { buildDesign } from '../shipyard/shipyard';
+import { armamentDepartures, armamentOf } from '../shipyard/armament';
+import { buildDesign, specificationOf } from '../shipyard/shipyard';
 import { handMadeDesign, HAND_MADE_DESIGNS, NEW_SPECIFICATION } from './designs';
 
 /** A design's armour thickness on a section, m. */
@@ -31,6 +32,30 @@ describe('hand-made designs', () => {
       );
     }
   });
+
+  it.each(HAND_MADE_DESIGNS.map((d) => [d.name, d] as const))(
+    '%s keeps to the standard armament of its hull size and carries a defence',
+    (_, design) => {
+      expect(armamentDepartures(design)).toEqual([]);
+      expect(armamentOf(design).defences.length).toBeGreaterThanOrEqual(1);
+    },
+  );
+
+  it('number at least three of each hull size', () => {
+    for (const hullSize of ['frigate', 'cruiser', 'battleship'] as const) {
+      expect(
+        HAND_MADE_DESIGNS.filter((d) => d.hullSize === hullSize).length,
+        hullSize,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it.each(HAND_MADE_DESIGNS.map((d) => [d.name, d] as const))(
+    '%s fits its hull as the shipyard would build it',
+    (_, design) => {
+      expect(buildDesign(specificationOf(design)).errors).toEqual([]);
+    },
+  );
 
   it('carry their drive as two units on a frigate and four on a cruiser', () => {
     expect(designComponentsOfType(handMadeDesign('lance'), 'drive')).toHaveLength(2);

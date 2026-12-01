@@ -13,19 +13,22 @@ import sling from './designs/sling.json';
 import torch from './designs/torch.json';
 import ward from './designs/ward.json';
 
-/** The hand-made designs that ship with the game. */
+/**
+ * The hand-made designs that ship with the game: frigates, then cruisers, then battleships. Each
+ * keeps to the standard armament of its hull size (see `armamentDepartures`).
+ */
 export const HAND_MADE_DESIGNS: readonly Design[] = [
   lance,
-  bastion,
   sling,
   quiver,
-  pyre,
-  torch,
   needle,
-  rampart,
-  ward,
+  bastion,
+  torch,
   rime,
+  pyre,
+  rampart,
   bulwark,
+  ward,
 ].map(parseDesign);
 
 export const handMadeDesign = (id: string): Design => {

@@ -58,13 +58,13 @@ test('a new campaign builds its first ship, fights tier 1 and is paid for the wi
   });
   await page.getByRole('button', { name: 'Campaign', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Campaign' })).toBeVisible();
-  await expect(page.getByLabel('Credits', { exact: true })).toHaveText('9,000,000 cr');
+  await expect(page.getByLabel('Credits', { exact: true })).toHaveText('10,500,000 cr');
   await expect(page.getByRole('region', { name: 'Hangar' })).toContainText('No ships yet');
   await expect(page.getByRole('button', { name: 'Fight tier 1' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Build Quiver' }).click();
   const afterBuilding = await credits(page);
-  expect(afterBuilding).toBeLessThan(9_000_000);
+  expect(afterBuilding).toBeLessThan(10_500_000);
   await expect(page.getByRole('region', { name: 'Hangar' })).toContainText('Ship 1');
   // Too little is left for a second frigate.
   await expect(page.getByRole('button', { name: 'Build Lance' })).toBeDisabled();
@@ -115,7 +115,7 @@ test('a forfeited ship leaves the hangar, and with nothing left to afford the ca
   await expect(page.getByRole('button', { name: 'Fight tier 1' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'New campaign' }).click();
-  await expect(page.getByLabel('Credits', { exact: true })).toHaveText('9,000,000 cr');
+  await expect(page.getByLabel('Credits', { exact: true })).toHaveText('10,500,000 cr');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 

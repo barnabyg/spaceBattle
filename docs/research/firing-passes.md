@@ -1,5 +1,9 @@
 # Firing passes (#114)
 
+> The designs named here are the game's designs as they were then, each with one kind of
+> weapon. The hand-made designs have since taken on a standard armament (see the README); the
+> older ones are kept for tests in `src/data/archetypes/`.
+
 ## What changed
 
 Medium and high computer captains make firing passes when they must close and they are

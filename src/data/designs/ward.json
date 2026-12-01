@@ -1,32 +1,56 @@
 {
   "id": "ward",
   "name": "Ward",
-  "hullSize": "frigate",
-  "propellantMass": 400000,
+  "hullSize": "battleship",
+  "propellantMass": 5600000,
   "reserve": 10000,
   "sections": [
     {
       "kind": "forward",
       "armour": {
         "type": "ablative",
-        "thickness": 0.05
+        "thickness": 0.06
       },
       "components": [
         {
           "type": "capacitor",
-          "mass": 10000,
-          "capacity": 20000000000,
-          "maxCharge": 500000000,
-          "maxDischarge": 5000000000
+          "mass": 30000,
+          "capacity": 60000000000,
+          "maxCharge": 1500000000,
+          "maxDischarge": 15000000000
+        },
+        {
+          "type": "coolant-shield",
+          "mass": 15000,
+          "power": 30000000,
+          "capacity": 300000000
         }
       ],
       "mounts": [
         {
           "type": "sensor",
-          "mass": 4000,
-          "aperture": 4,
+          "mass": 8000,
+          "aperture": 6,
           "wavelength": 5e-8,
-          "trackingError": 3e-9
+          "trackingError": 2e-9
+        },
+        {
+          "type": "charged-particle-beam",
+          "mass": 40000,
+          "beamPower": 800000000,
+          "efficiency": 0.5,
+          "aperture": 1,
+          "divergence": 1e-7,
+          "particleEnergy": 4e-9
+        },
+        {
+          "type": "charged-particle-beam",
+          "mass": 40000,
+          "beamPower": 800000000,
+          "efficiency": 0.5,
+          "aperture": 1,
+          "divergence": 1e-7,
+          "particleEnergy": 4e-9
         }
       ]
     },
@@ -34,49 +58,85 @@
       "kind": "middle",
       "armour": {
         "type": "ablative",
-        "thickness": 0.02
+        "thickness": 0.03
       },
       "components": [
         {
           "type": "thrusters",
-          "mass": 20000,
-          "torque": 8000000
+          "mass": 250000,
+          "torque": 400000000
         },
         {
           "type": "reactor",
-          "mass": 40000,
-          "output": 2000000000,
+          "mass": 330000,
+          "output": 15000000000,
           "efficiency": 0.75
+        },
+        {
+          "type": "capacitor",
+          "mass": 30000,
+          "capacity": 60000000000,
+          "maxCharge": 1500000000,
+          "maxDischarge": 15000000000
         },
         {
           "type": "magnetic-shield",
           "mass": 30000,
           "power": 200000000,
           "maxParticleEnergy": 3e-9
+        },
+        {
+          "type": "coolant-shield",
+          "mass": 15000,
+          "power": 30000000,
+          "capacity": 300000000
         }
       ],
       "mounts": [
         {
           "type": "radiator",
-          "mass": 15000,
-          "deployedArea": 12000,
-          "retractedArea": 600,
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
           "emissivity": 0.9
         },
         {
           "type": "radiator",
-          "mass": 15000,
-          "deployedArea": 12000,
-          "retractedArea": 600,
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
+          "emissivity": 0.9
+        },
+        {
+          "type": "radiator",
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
+          "emissivity": 0.9
+        },
+        {
+          "type": "radiator",
+          "mass": 45000,
+          "deployedArea": 22000,
+          "retractedArea": 1600,
           "emissivity": 0.9
         },
         {
           "type": "laser",
-          "mass": 30000,
+          "minimumHullSize": "cruiser",
+          "mass": 60000,
           "beamPower": 500000000,
-          "efficiency": 0.4,
-          "aperture": 2.5,
+          "efficiency": 0.3,
+          "aperture": 4,
           "wavelength": 2.5e-7
+        },
+        {
+          "type": "neutral-particle-beam",
+          "mass": 40000,
+          "beamPower": 300000000,
+          "efficiency": 0.5,
+          "aperture": 1,
+          "divergence": 8e-8
         }
       ]
     },
@@ -84,16 +144,22 @@
       "kind": "engine",
       "armour": {
         "type": "ablative",
-        "thickness": 0.02
+        "thickness": 0.03
       },
       "components": [
         {
           "type": "drive",
-          "mass": 80000,
-          "thrust": 2000000,
-          "exhaustVelocity": 150000,
-          "power": 1500000000,
+          "mass": 900000,
+          "thrust": 18000000,
+          "exhaustVelocity": 120000,
+          "power": 11000000000,
           "wasteHeatFraction": 0.1
+        },
+        {
+          "type": "coolant-shield",
+          "mass": 15000,
+          "power": 30000000,
+          "capacity": 300000000
         }
       ]
     }

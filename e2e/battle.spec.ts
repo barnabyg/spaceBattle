@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  offerArchetypes,
   selectedTimeCompression,
   startFreeBattle,
   timeCompressionButton,
@@ -210,12 +211,13 @@ test('End battle asks first, then shows the player forfeited', async ({ page }) 
 });
 
 test('a ship with kinetic guns shows its guns, magazine and ammunition', async ({ page }) => {
-  await startFreeBattle(page, { blue: { design: 'Sling' } });
+  await offerArchetypes(page);
+  await startFreeBattle(page, { blue: { design: 'Sling archetype' } });
   await page.keyboard.press(' ');
   await expect(
     page.getByRole('meter', { name: 'Slugs left', exact: true, includeHidden: true }),
   ).toHaveAttribute('aria-valuetext', '600 of 600 slugs');
-  // A Sling carries no missiles: neither a gauge nor a count of its own missiles in flight.
+  // This gunboat carries no missiles: neither a gauge nor a count of its own missiles in flight.
   await expect(
     page.getByRole('meter', { name: 'Missiles left', exact: true, includeHidden: true }),
   ).toHaveCount(0);
@@ -246,7 +248,11 @@ test('a ship with kinetic guns shows its guns, magazine and ammunition', async (
 test('ships with particle beams show their beams, the charged one short-ranged', async ({
   page,
 }) => {
-  await startFreeBattle(page, { blue: { design: 'Torch' }, red: { design: 'Needle' } });
+  await offerArchetypes(page);
+  await startFreeBattle(page, {
+    blue: { design: 'Torch archetype' },
+    red: { design: 'Needle archetype' },
+  });
   await page.keyboard.press(' ');
   await page.getByRole('tab', { name: 'Damage', exact: true }).click();
   const damage = page.getByRole('region', { name: 'Damage' });
@@ -273,7 +279,7 @@ test('a ship with launchers launches missiles by order, preserving time compress
   await page.getByRole('tab', { name: 'Damage', exact: true }).click();
   await expect(
     page.getByRole('region', { name: 'Damage' }).getByText('Launcher (mount)'),
-  ).toHaveCount(2);
+  ).toHaveCount(1);
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
   const launch = page.getByLabel('Launch state');
   await expect(launch).toContainText('12 missiles ready · reach');
@@ -302,19 +308,19 @@ test('a ship with anti-missile missiles shows them apart, and takes missile defe
   await page.keyboard.press(' ');
   await expect(
     page.getByRole('meter', { name: 'Missiles left', exact: true, includeHidden: true }),
-  ).toHaveAttribute('aria-valuetext', '6 of 6 missiles');
+  ).toHaveAttribute('aria-valuetext', '24 of 24 missiles');
   await expect(
     page.getByRole('meter', {
       name: 'Anti-missile missiles left',
       exact: true,
       includeHidden: true,
     }),
-  ).toHaveAttribute('aria-valuetext', '16 of 16 anti-missile missiles');
+  ).toHaveAttribute('aria-valuetext', '32 of 32 anti-missile missiles');
   await expect(page.getByLabel('Our anti-missile missiles in flight')).toHaveText('0');
-  await expect(page.getByLabel('Launch state')).toContainText('6 missiles ready · reach');
+  await expect(page.getByLabel('Launch state')).toContainText('24 missiles ready · reach');
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
   const state = page.getByLabel('Anti-missile state');
-  await expect(state).toHaveText('Automatic · 16 left');
+  await expect(state).toHaveText('Automatic · 32 left');
   // No enemy missile is on its way yet.
   await expect(page.getByRole('button', { name: 'Launch at nearest missile' })).toBeDisabled();
 
@@ -324,7 +330,7 @@ test('a ship with anti-missile missiles shows them apart, and takes missile defe
   await byOrder.click();
   await expect(byOrder).toHaveClass(/active/);
   await expect(automatic).not.toHaveClass(/active/);
-  await expect(state).toHaveText('By order only · 16 left');
+  await expect(state).toHaveText('By order only · 32 left');
 });
 
 test('a ship with point defence shows its guns and rounds, and takes priority orders', async ({
@@ -338,14 +344,14 @@ test('a ship with point defence shows its guns and rounds, and takes priority or
       exact: true,
       includeHidden: true,
     }),
-  ).toHaveAttribute('aria-valuetext', '40,000 of 40,000 rounds');
+  ).toHaveAttribute('aria-valuetext', '80,000 of 80,000 rounds');
   await expect(page.getByLabel('Point defence', { exact: true })).toHaveText(
-    '0 of 2 firing · 0 shot down',
+    '0 of 4 firing · 0 shot down',
   );
   await page.getByRole('tab', { name: 'Damage', exact: true }).click();
   await expect(
     page.getByRole('region', { name: 'Damage' }).getByText('Point defence (mount)'),
-  ).toHaveCount(2);
+  ).toHaveCount(4);
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
   const state = page.getByLabel('Point defence state');
   await expect(state).toHaveText('Ready · reach 25 km · 0 shot down');
@@ -363,11 +369,11 @@ test('a shielded ship shows its shields, and they can be lowered and raised', as
   await page.keyboard.press(' ');
   const shields = page.getByLabel('Shields', { exact: true });
   await expect(shields).toContainText('Raised');
-  await expect(shields).toContainText('coolant 300 MW forward, 300 MW engine');
+  await expect(shields).toContainText('coolant 300 MW forward, 300 MW middle, 300 MW engine');
   await page.getByRole('tab', { name: 'Damage', exact: true }).click();
   await expect(
     page.getByRole('region', { name: 'Damage' }).getByText('Coolant shield', { exact: true }),
-  ).toHaveCount(2);
+  ).toHaveCount(3);
 
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
   await page.getByRole('button', { name: 'Shields down' }).click();

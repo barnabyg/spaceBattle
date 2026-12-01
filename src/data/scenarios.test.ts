@@ -5,6 +5,7 @@ import { relativeMotion } from '../game/relativeMotion';
 import { add, dot, length, normalize, scale, sub, type Vec3 } from '../sim/vector';
 import { designReach } from '../sim/weapons';
 import { HAND_MADE_DESIGNS, handMadeDesign } from './designs';
+import { archetypeDesign } from './testing';
 import {
   CROSSING,
   HEAD_ON,
@@ -153,7 +154,9 @@ describe('starting scenarios', () => {
     it.each(STARTING_SCENARIOS.map((s) => [s.name, s] as const))(
       '%s keeps its motion and the shape of its geometry',
       (_, base) => {
-        const scenario = scenarioFor(base, [handMadeDesign('torch'), handMadeDesign('sling')]);
+        // Two short-ranged ships, a charged particle beam against kinetic guns.
+        const designs = [archetypeDesign('torch'), archetypeDesign('sling')] as const;
+        const scenario = scenarioFor(base, designs);
         expect(scenario.separation).toBe(MIN_START_SEPARATION);
         expect(scenario.relativeSpeed).toBe(base.relativeSpeed);
         expect(scenario.closingSpeed).toBe(base.closingSpeed);
@@ -169,7 +172,7 @@ describe('starting scenarios', () => {
         const battle = createBattle({
           seed: 1,
           scenario,
-          sides: testSides([handMadeDesign('torch'), handMadeDesign('sling')]),
+          sides: testSides([...designs]),
         });
         const blue = battle.observe('blue');
         const motion = relativeMotion(blue.ownShip, contactOf(blue));

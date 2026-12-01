@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { SIMULATION_EXPECT_TIMEOUT, SIMULATION_TEST_TIMEOUT } from './timeouts';
 import {
   chooseSide,
+  offerArchetypes,
   selectedTimeCompression,
   startFreeBattle,
   timeCompressionButton,
@@ -122,10 +123,12 @@ test('test mode adds a time limit, the full enemy design, a test log, faster tim
 
 test('a nuclear warhead going off near the enemy strips the mounts facing it', async ({ page }) => {
   test.setTimeout(SIMULATION_TEST_TIMEOUT);
+  await offerArchetypes(page);
   await setUpInTestMode(page);
   await page.getByLabel('Seed').fill('1');
-  await chooseSide(page, 'Blue', { design: 'Pyre' });
-  await chooseSide(page, 'Red', { design: 'Lance' });
+  // A missile boat against a ship with one laser and no defence against the missile.
+  await chooseSide(page, 'Blue', { design: 'Pyre archetype' });
+  await chooseSide(page, 'Red', { design: 'Lance archetype' });
   await page.getByRole('button', { name: 'Start battle' }).click();
   await page.keyboard.press(' ');
   await expect(
@@ -158,10 +161,12 @@ test('a nuclear warhead going off near the enemy strips the mounts facing it', a
 
 test('anti-missile missiles intercept a salvo', async ({ page }) => {
   test.setTimeout(SIMULATION_TEST_TIMEOUT);
+  await offerArchetypes(page);
   await setUpInTestMode(page);
   await page.getByLabel('Seed').fill('1');
-  await chooseSide(page, 'Blue', { design: 'Quiver' });
-  await chooseSide(page, 'Red', { design: 'Bulwark' });
+  // A missile boat with two launchers, so both missiles are away at once.
+  await chooseSide(page, 'Blue', { design: 'Quiver archetype' });
+  await chooseSide(page, 'Red', { design: 'Quiver' });
   await page.getByRole('button', { name: 'Start battle' }).click();
   await page.keyboard.press(' ');
   await page.getByRole('tab', { name: 'Weapons', exact: true }).click();
@@ -170,13 +175,16 @@ test('anti-missile missiles intercept a salvo', async ({ page }) => {
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByLabel('Our missiles in flight')).toHaveText('2');
 
-  // The Bulwark's automatic defence meets each missile with an anti-missile missile.
+  // The Quiver's automatic defence meets each missile with an anti-missile missile: the second
+  // once its one launcher has reloaded, 20 s later.
   const testLog = page.getByRole('region', { name: 'Test log', includeHidden: true });
   await expect(testLog).toContainText(/Red launched anti-missile missile \d+ at missile 1 /);
-  await expect(testLog).toContainText(/Red launched anti-missile missile \d+ at missile 2 /);
+  await expect(testLog).toContainText(/Red launched anti-missile missile \d+ at missile 2 /, {
+    timeout: SIMULATION_EXPECT_TIMEOUT,
+  });
   await expect(page.getByLabel('Incoming anti-missile missiles')).toHaveText('2');
   // Slow enough that the interception is still among the battle log's latest entries when
-  // checked, before the ships close to laser range and hits crowd it out.
+  // checked, before the ships close to weapon range and hits crowd it out.
   await timeCompressionButton(page, '100×').click();
   await expect(testLog).toContainText(/Red anti-missile missile \d+ (shot down|missed) Blue/, {
     timeout: SIMULATION_EXPECT_TIMEOUT,
