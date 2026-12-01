@@ -162,15 +162,20 @@ describe('the sound cues derive from battle events for the player ship only', ()
   });
 
   it('hear the own beams fire, and enemy beams only as they land on the own hull', () => {
-    const battle = duel(armedTestDesign(), testDesign(), 50_000 * KM);
+    // Red's nose is armoured thickly enough to outlast the shot.
+    const armoured = withSection(testDesign(), 'forward', {
+      armour: { type: 'ablative', thickness: 1 },
+    });
+    const battle = duel(armedTestDesign(), armoured, 50_000 * KM);
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
-    const { blue, red } = framesUntil(battle, 16);
+    // Five seconds into the ten of the shot blue's laser arrived with.
+    const { blue, red } = framesUntil(battle, 5);
     expect(blue.at(-1)?.beams).toBeCloseTo(1);
     expect(red.at(-1)?.beams).toBe(0);
     expect(hits(blue)).toEqual([]);
     expect(blue.every((f) => f.beamsLanding === 0)).toBe(true);
     expect(hits(red).map((h) => h.kind)).toEqual(['beam']);
-    // The beam is continuous: the own laser sounds in every frame once it fires.
+    // The own laser sounds in every frame while its shot leaves.
     expect(blue.slice(1).every((frame) => frame.beams > 0)).toBe(true);
     expect(red.at(-1)?.beamsLanding).toBeGreaterThan(0);
   });

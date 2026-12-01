@@ -104,6 +104,8 @@ const describeEvent = (event: BattleEvent, viewer: SideId): string => {
         ? `${time} ${BEAM_TEXT[event.attack]} hit enemy ${part} · ${landed}`
         : `${time} ${BEAM_TEXT[event.attack]} hit on our ${part} · ${landed}`;
     }
+    case 'shot':
+      return `${time} ${BEAM_TEXT[event.attack]} shot fired · ${formatGJ(event.energy)} · range ${formatKm(event.range)}`;
     case 'impact': {
       const part = `${SECTION_TEXT[event.section].toLowerCase()} ${event.mount === null ? 'section' : 'mount'}`;
       const munition = IMPACT_TEXT[event.munition];

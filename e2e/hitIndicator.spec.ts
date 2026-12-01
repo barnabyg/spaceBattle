@@ -23,9 +23,12 @@ test('unresolved enemy hit pulses the struck section even when a shot falls betw
   await page.goto('/');
   const result = await page.evaluate(async () => {
     const { createBattle } = await import('../src/sim/battle');
-    const { armedTestDesign, duelSetup } = await import('../src/sim/testing');
+    const { armedTestDesign, duelSetup, withSection } = await import('../src/sim/testing');
     const { createHitIndicator } = await import('../src/ui/hitIndicator');
-    const battle = createBattle(duelSetup(armedTestDesign(), armedTestDesign(), 30_000e3));
+    // Noses armoured thickly enough to outlast a laser's shot.
+    const armoured = () =>
+      withSection(armedTestDesign(), 'forward', { armour: { type: 'ablative', thickness: 1 } });
+    const battle = createBattle(duelSetup(armoured(), armoured(), 30_000e3));
     const indicator = createHitIndicator();
     document.getElementById('app')?.replaceChildren(indicator.element);
     const active = () =>

@@ -1,4 +1,5 @@
 import { incomingMissiles } from './antiMissile';
+import { firesShots } from './beams';
 import { componentSlots } from './components';
 import { coolArmour, overheat, strike, type DamageContext } from './damage';
 import { repairRefused, repairStep, slotAt } from './repair';
@@ -124,6 +125,7 @@ export type {
   ShieldObservation,
   ShieldsObservation,
   ShipAppearance,
+  ShotObservation,
   SideObservation,
   SlugObservation,
   WeaponsObservation,
@@ -663,7 +665,7 @@ export const createBattle = (setup: BattleSetup): Battle => {
 
   /**
    * A ship fires at the start of the step: its beam weapons, kinetic guns, point defence and
-   * launchers. Returns an event for each missile it launched.
+   * launchers. Returns an event for each shot it began to loose and each missile it launched.
    */
   const fire = (combatant: Combatant, seen: Snapshot, start: number): BattleEvent[] => {
     const { ship } = combatant;
@@ -672,6 +674,28 @@ export const createBattle = (setup: BattleSetup): Battle => {
       ship.weapons.beamWeapons.some((w) => w.firing) ||
       ship.weapons.kineticGuns.some((g) => g.firing);
     const aim = target && shooting ? aimAt(combatant, target) : null;
+    // A weapon that was not firing and now looses a shot has begun one.
+    const shots: BattleEvent[] =
+      target && aim
+        ? ship.weapons.beamWeapons.flatMap((weapon): BattleEvent[] => {
+            if (!firesShots(weapon.weapon) || !(weapon.beamPower > 0)) return [];
+            if (weapon.firedAt !== null) return [];
+            const slot = componentSlots(ship.design)[weapon.slot];
+            return [
+              {
+                type: 'shot',
+                time: start,
+                attacker: combatant.side.id,
+                target: target.side.id,
+                attack: weapon.attack,
+                section: slot?.section ?? 'forward',
+                mount: slot?.index ?? 0,
+                energy: weapon.charge + weapon.beamPower * TIME_STEP,
+                range: distance(ship.position, target.ship.position),
+              },
+            ];
+          })
+        : [];
     beams.push(
       ...emitBeams(
         ship,
@@ -707,7 +731,7 @@ export const createBattle = (setup: BattleSetup): Battle => {
       TIME_STEP,
       nextMunitionId,
     );
-    const launches: BattleEvent[] = [];
+    const launches: BattleEvent[] = [...shots];
     combatant.launches = [];
     for (const { missile, launcher } of launched) {
       missiles.push(missile);
@@ -977,6 +1001,7 @@ export const createBattle = (setup: BattleSetup): Battle => {
             mode: checked.mode,
             aim,
             longRangeSlugs: checked.longRangeSlugs ?? ship.weapons.longRangeSlugs,
+            holdShots: checked.holdShots ?? ship.weapons.holdShots,
           };
           break;
         }

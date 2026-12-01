@@ -2,6 +2,7 @@ import type {
   ContactObservation,
   MissileDesignObservation,
   MissileObservation,
+  ShotObservation,
   SideObservation,
   WeaponReadiness,
   WeaponsObservation,
@@ -145,6 +146,31 @@ const describeWeapons = (weapons: WeaponsObservation): string => {
   return 'No weapons firing · see individual statuses';
 };
 
+/**
+ * What the lasers' and neutral particle beams' shots are doing, taken together: how many are
+ * ready, how long until the next is, and what the order to hold them means.
+ */
+const describeShots = (shots: readonly ShotObservation[], held: boolean): string => {
+  const ready = shots.filter((shot) => shot.ready).length;
+  const waits = shots.flatMap((shot) =>
+    !shot.ready && !shot.loosing && shot.timeToReady !== null ? [shot.timeToReady] : [],
+  );
+  const next =
+    ready === shots.length
+      ? ''
+      : waits.length > 0
+        ? ` · next ready in ${formatDuration(Math.min(...waits))}`
+        : shots.some((shot) => shot.loosing)
+          ? ''
+          : ' · not charging';
+  const order = held
+    ? 'Shots are held once charged, until this order is lifted'
+    : 'Each shot fires as soon as it is charged, firing freely with the enemy in range';
+  // A shot lands no harder from closer than this; the nearest such range of the ship's weapons.
+  const full = `full strength within ${formatKm(Math.min(...shots.map((shot) => shot.fullStrengthRange)))}`;
+  return `${ready} of ${shots.length} shot${shots.length === 1 ? '' : 's'} ready${next} · ${full} · ${order}`;
+};
+
 const WEAPON_STATUS_TEXT: Readonly<Record<WeaponReadiness['status'], string>> = {
   lost: 'Lost',
   'no-target': 'No target selected',
@@ -156,6 +182,8 @@ const WEAPON_STATUS_TEXT: Readonly<Record<WeaponReadiness['status'], string>> = 
   'waiting-range': 'Waiting for range',
   firing: 'Firing in last step',
   charging: 'Charging / firing in last step',
+  'charging-shot': 'Charging shot',
+  'holding-shot': 'Shot held by order',
   'awaiting-step': 'Awaiting simulation step',
   'by-order': 'Launch by order',
   reloading: 'Reloading',
@@ -176,8 +204,21 @@ const describeWeaponRange = (weapon: WeaponReadiness, longRangeSlugs: boolean): 
   const status =
     weapon.kind === 'kinetic-gun' && weapon.status === 'waiting-range' && !longRangeSlugs
       ? 'Holding slugs: the enemy could dodge them from further off'
-      : WEAPON_STATUS_TEXT[weapon.status];
-  return `${name} · ${range} · ${status}`;
+      : weapon.charge !== undefined && weapon.status === 'heat-limited'
+        ? 'Heat limits charging'
+        : WEAPON_STATUS_TEXT[weapon.status];
+  // A laser or a neutral particle beam also shows how far its shot has charged.
+  const charging =
+    weapon.status === 'charging-shot' ||
+    weapon.status === 'no-power' ||
+    weapon.status === 'heat-limited';
+  const shot =
+    weapon.charge === undefined || weapon.status === 'lost' || weapon.status === 'firing'
+      ? ''
+      : charging
+        ? ` · ${Math.floor(weapon.charge * 100)}% charged`
+        : ' · Shot ready';
+  return `${name} · ${range} · ${status}${shot}`;
 };
 
 /** The missile designs the ship carries in a role, and how many of them are left. */
@@ -414,6 +455,11 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
   const fireFreely = button('Fire freely');
   const holdFire = button('Hold fire');
   const longRangeSlugs = button('Long-range slugs');
+  const holdShots = button('Hold shots');
+  const shotState = el('p', {
+    className: 'order-state',
+    attrs: { 'aria-label': 'Shots' },
+  });
   const slugReachState = el('p', {
     className: 'order-state',
     attrs: { 'aria-label': 'Slug reach' },
@@ -477,11 +523,13 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
     mode: FireMode;
     aim: AimPoint | null;
     longRangeSlugs: boolean;
+    holdShots: boolean;
   } = {
     target: null,
     mode: 'hold-fire',
     aim: null,
     longRangeSlugs: false,
+    holdShots: false,
   };
   let enemy: string | null = null;
   /** A weapons order, keeping the aim ordered while the sensors still make that part out. */
@@ -511,6 +559,19 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
       target: weapons.target,
       mode: weapons.mode,
       longRangeSlugs: !weapons.longRangeSlugs,
+      ...kept,
+    });
+  });
+  holdShots.addEventListener('click', () => {
+    const kept =
+      weapons.target !== null && weapons.aim !== null && aims.has(aimValue(weapons.aim))
+        ? { aim: weapons.aim }
+        : {};
+    giveOrder({
+      type: 'weapons',
+      target: weapons.target,
+      mode: weapons.mode,
+      holdShots: !weapons.holdShots,
       ...kept,
     });
   });
@@ -622,6 +683,7 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
     el('div', { className: 'order-row' }, longRangeSlugs),
     slugReachState,
   );
+  const shotControls = el('div', {}, el('div', { className: 'order-row' }, holdShots), shotState);
   const weaponsSection = el(
     'div',
     {},
@@ -634,6 +696,7 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
     }),
     el('div', { className: 'order-row' }, targetEnemy, noTarget),
     el('div', { className: 'order-row' }, fireFreely, holdFire),
+    shotControls,
     slugControls,
     el('div', { className: 'order-row' }, aimField),
     weaponsState,
@@ -814,7 +877,14 @@ export const createOrdersPanel = (giveOrder: (order: Order) => void) => {
         mode: ship.weapons.mode,
         aim: ship.weapons.aim,
         longRangeSlugs: ship.weapons.longRangeSlugs,
+        holdShots: ship.weapons.holdShots,
       };
+      const shots = [...ship.weapons.lasers, ...ship.weapons.particleBeams].flatMap((weapon) =>
+        weapon.shot && weapon.integrity > 0 ? [weapon.shot] : [],
+      );
+      shotControls.hidden = shots.length === 0;
+      setPressed(holdShots, weapons.holdShots);
+      if (shots.length > 0) shotState.textContent = describeShots(shots, weapons.holdShots);
       const guns = ship.weapons.kineticGuns;
       slugControls.hidden = guns.length === 0;
       setPressed(longRangeSlugs, weapons.longRangeSlugs);

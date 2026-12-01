@@ -1,6 +1,12 @@
 import type { SideId, SideSetup } from './battle';
 import { resolvedShipAppearance, type ResolvedShipAppearance } from './exterior';
-import { effectiveRange } from './beams';
+import {
+  beamEfficiency,
+  effectiveRange,
+  firesShots,
+  fullShotEnergy,
+  fullStrengthRange,
+} from './beams';
 import { componentSlots, integrityOfType } from './components';
 import { intactShape } from './damage';
 import { repairState } from './repair';
@@ -66,6 +72,8 @@ import {
   designMissiles,
   missilesLeft,
   roundsLeft,
+  shotCapacity,
+  shotReady,
   slugsLeft,
   type BeamWeaponState,
   type Salvo,
@@ -188,6 +196,26 @@ export interface BeamWeaponObservation {
   readonly fullBeamPower: number;
   /** How far it fires: out to where its beam keeps a useful intensity, m. */
   readonly effectiveRange: number;
+  /** Its shot, for a laser or a neutral particle beam; null for a charged particle beam. */
+  readonly shot: ShotObservation | null;
+}
+
+/** The shot a laser or a neutral particle beam is charging, holding or loosing. */
+export interface ShotObservation {
+  /** How much of what it can hold it has charged (0–1); it can hold less the more it is damaged. */
+  readonly charge: number;
+  /** Beam energy stored, J. */
+  readonly storedEnergy: number;
+  /** Beam energy a full shot holds at full integrity, J. */
+  readonly fullEnergy: number;
+  /** Whether the shot is full, ready to loose. */
+  readonly ready: boolean;
+  /** Whether it is loosing the shot. */
+  readonly loosing: boolean;
+  /** Time until the shot is full at the power it was given in the last step, s; null if none. */
+  readonly timeToReady: number | null;
+  /** How close the target must be for the shot to land at its greatest intensity, m. */
+  readonly fullStrengthRange: number;
 }
 
 /** One laser and what it is doing. */
@@ -332,6 +360,8 @@ export interface WeaponsObservation {
   readonly aim: AimPoint | null;
   /** Whether the kinetic guns fire out to their full range (see `WeaponsOrder`). */
   readonly longRangeSlugs: boolean;
+  /** Whether the lasers and neutral particle beams hold their shots (see `WeaponsOrder`). */
+  readonly holdShots: boolean;
   readonly lasers: readonly LaserObservation[];
   /** Charged and neutral particle beams. */
   readonly particleBeams: readonly ParticleBeamObservation[];
@@ -753,7 +783,24 @@ const observeWeapons = (
     beamPower: state.beamPower,
     fullBeamPower: state.weapon.beamPower,
     effectiveRange: effectiveRange(state.weapon),
+    shot: firesShots(state.weapon) ? observeShot(state) : null,
   });
+  const observeShot = (state: BeamWeaponState): ShotObservation => {
+    const capacity = shotCapacity(ship, state);
+    // What it stored of the power it was given in the last step, W.
+    const share = weapons.demand > 0 ? ship.powerFlow.systems.weapons.supplied / weapons.demand : 0;
+    const storing = state.demand * share * beamEfficiency(state.weapon);
+    const ready = shotReady(ship, state);
+    return {
+      charge: capacity > 0 ? Math.min(1, state.charge / capacity) : 0,
+      storedEnergy: state.charge,
+      fullEnergy: fullShotEnergy(state.weapon),
+      ready,
+      loosing: state.loosing,
+      timeToReady: ready ? 0 : storing > 0 ? (capacity - state.charge) / storing : null,
+      fullStrengthRange: fullStrengthRange(state.weapon),
+    };
+  };
   return {
     targetRange: target ? distance(ship.position, target.position) : null,
     readiness: observeWeaponReadiness(ship, target),
@@ -761,6 +808,7 @@ const observeWeapons = (
     mode: weapons.mode,
     aim: weapons.aim,
     longRangeSlugs: weapons.longRangeSlugs,
+    holdShots: weapons.holdShots,
     lasers: weapons.beamWeapons.filter((w) => w.attack === 'laser').map(observeBeamWeapon),
     particleBeams: weapons.beamWeapons.flatMap((state) =>
       state.attack === 'laser' ? [] : [{ ...observeBeamWeapon(state), kind: state.attack }],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBattle, type Battle, type OwnShipObservation } from './battle';
-import { NEUTRAL_FRACTION } from './beams';
+import { NEUTRAL_FRACTION, SHOT_BURN_TIME, SHOT_DISPERSION, shotPower } from './beams';
 import type { Design, ParticleBeamDesign, SectionKind } from './design';
 import {
   armedTestDesign,
@@ -67,53 +67,66 @@ describe('particle beams', () => {
     expect(charged.worn).toBeGreaterThan(5 * neutral.worn);
   });
 
-  it('spread a neutral beam in a straight-sided cone from its emitter', () => {
-    const range = 10_000 * KM;
-    const { hit } = fire(TEST_NEUTRAL_BEAM, range);
-    const radius = TEST_NEUTRAL_BEAM.aperture / 2 + TEST_NEUTRAL_BEAM.divergence * range;
+  it('spread a neutral beam in a straight-sided cone from its emitter, its shot dispersed', () => {
+    // Far enough off that its spot is wider than a shot's narrowest.
+    const range = 80_000 * KM;
+    const { hit } = fire(TEST_NEUTRAL_BEAM, range, 5);
+    // The tightest spot is the cone's; a shot lands over `SHOT_DISPERSION` times its area.
+    const cone = TEST_NEUTRAL_BEAM.aperture / 2 + TEST_NEUTRAL_BEAM.divergence * range;
+    const radius = Math.sqrt(SHOT_DISPERSION) * cone;
     expect(hit?.spotRadius).toBeCloseTo(radius, 6);
-    expect(hit?.intensity).toBeCloseTo(TEST_NEUTRAL_BEAM.beamPower / (Math.PI * radius ** 2), -2);
+    expect(hit?.intensity).toBeCloseTo(shotPower(TEST_NEUTRAL_BEAM) / (Math.PI * radius ** 2), -2);
   });
 
-  it('deliver less damage per unit of power when neutral, at short range', () => {
-    const delivered = (beam: ParticleBeamDesign) => {
-      const { blue, red, hit } = fire(beam, 1_000 * KM);
-      // The whole beam lands on the target's nose.
-      expect(hit?.power).toBeCloseTo(beam.beamPower, -3);
-      return {
-        perJoule: red.energyLedger.hitEnergy / blue.energyLedger.delivered.weapons,
-        power: blue.power.systems.weapons.supplied,
-      };
-    };
-    const charged = delivered(TEST_CHARGED_BEAM);
-    const neutral = delivered(TEST_NEUTRAL_BEAM);
-    expect(charged.power).toBeCloseTo(
+  it('put less of the power they draw into the beam when neutral', () => {
+    // The charged beam fires steadily; the whole beam lands on the target's nose.
+    const charged = fire(TEST_CHARGED_BEAM, 1_000 * KM);
+    expect(charged.hit?.power).toBeCloseTo(TEST_CHARGED_BEAM.beamPower, -3);
+    expect(charged.blue.power.systems.weapons.supplied).toBeCloseTo(
       TEST_CHARGED_BEAM.beamPower / TEST_CHARGED_BEAM.efficiency,
       -3,
     );
-    expect(neutral.power).toBeCloseTo(
+    const chargedShare =
+      charged.blue.energyLedger.beamEmitted / charged.blue.energyLedger.delivered.weapons;
+    // The neutral beam looses the shot it arrived with, then charges the next at its rated power.
+    // From further off, as a whole shot from close in would burn through the target's nose.
+    const neutral = fire(TEST_NEUTRAL_BEAM, 10_000 * KM, SHOT_BURN_TIME + 60).blue;
+    expect(neutral.power.systems.weapons.supplied).toBeCloseTo(
       TEST_NEUTRAL_BEAM.beamPower / (TEST_NEUTRAL_BEAM.efficiency * NEUTRAL_FRACTION),
       -3,
     );
-    expect(neutral.perJoule).toBeLessThan(charged.perJoule);
-    expect(neutral.perJoule / charged.perJoule).toBeCloseTo(NEUTRAL_FRACTION, 2);
+    const neutralShare = neutral.energyLedger.shotStored / neutral.energyLedger.delivered.weapons;
+    expect(chargedShare).toBeCloseTo(TEST_CHARGED_BEAM.efficiency, 6);
+    expect(neutralShare).toBeCloseTo(TEST_NEUTRAL_BEAM.efficiency * NEUTRAL_FRACTION, 6);
   });
 
-  it.each([TEST_CHARGED_BEAM, TEST_NEUTRAL_BEAM])(
-    'draw power and turn what does not leave in the beam into heat ($type)',
-    (beam) => {
-      const { blue } = fire(beam, 1_000 * KM);
-      const ledger = blue.energyLedger;
-      expect(ledger.delivered.weapons).toBeGreaterThan(0);
-      expect(ledger.beamEmitted).toBeCloseTo(beam.beamPower * 10, -6);
-      // With the drive idle, the heat is the reactor's and what the weapons did not send out.
-      expect(ledger.heatGenerated).toBeCloseTo(
-        ledger.reactorHeat + ledger.delivered.weapons - ledger.beamEmitted,
-        -3,
-      );
-      expect(blue.weapons.particleBeams[0]?.beamPower).toBeCloseTo(beam.beamPower, -3);
-    },
-  );
+  it('a charged beam draws power and turns what does not leave in the beam into heat', () => {
+    const { blue } = fire(TEST_CHARGED_BEAM, 1_000 * KM);
+    const ledger = blue.energyLedger;
+    expect(ledger.delivered.weapons).toBeGreaterThan(0);
+    expect(ledger.beamEmitted).toBeCloseTo(TEST_CHARGED_BEAM.beamPower * 10, -6);
+    // With the drive idle, the heat is the reactor's and what the weapons did not send out.
+    expect(ledger.heatGenerated).toBeCloseTo(
+      ledger.reactorHeat + ledger.delivered.weapons - ledger.beamEmitted,
+      -3,
+    );
+    expect(blue.weapons.particleBeams[0]?.beamPower).toBeCloseTo(TEST_CHARGED_BEAM.beamPower, -3);
+  });
+
+  it('a neutral beam draws power to charge, and what it does not store becomes heat', () => {
+    const { blue } = fire(TEST_NEUTRAL_BEAM, 10_000 * KM, SHOT_BURN_TIME + 60);
+    const ledger = blue.energyLedger;
+    expect(ledger.delivered.weapons).toBeGreaterThan(0);
+    // The shot it arrived with has left; the next is charging.
+    expect(ledger.beamEmitted).toBeCloseTo(shotPower(TEST_NEUTRAL_BEAM) * SHOT_BURN_TIME, -6);
+    expect(ledger.shotStored).toBeGreaterThan(0);
+    // With the drive idle, the heat is the reactor's and what the weapon drew and did not store.
+    expect(ledger.heatGenerated).toBeCloseTo(
+      ledger.reactorHeat + ledger.delivered.weapons - ledger.shotStored,
+      -3,
+    );
+    expect(blue.weapons.particleBeams[0]?.shot?.storedEnergy).toBeCloseTo(ledger.shotStored, -3);
+  });
 
   it('reach much further when neutral, and hold fire beyond their reach', () => {
     const range = 20_000 * KM;

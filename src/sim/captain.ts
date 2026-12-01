@@ -6,18 +6,20 @@ import type {
   SideObservation,
   SideSetup,
 } from './battle';
-import { effectiveRange, USEFUL_INTENSITY } from './beams';
+import { effectiveRange, SHOT_CHARGE_TIME, USEFUL_INTENSITY } from './beams';
 import {
   designComponent,
   designComponents,
   designComponentsOfType,
   missileRole,
+  type ArmourType,
   type ComponentType,
   type Design,
   type MountedComponentDesign,
   type ShieldType,
 } from './design';
 import { ARMOUR } from './armour';
+import type { BeamKind } from './events';
 import { WITHDRAWAL_TIME } from './engagement';
 import { BASE_TEMPERATURE, OVERHEAT_TEMPERATURE, radiativeLimit } from './heat';
 import { missileReach, reachOfDeltaV } from './missile';
@@ -93,6 +95,11 @@ interface SkillProfile {
    * than one at a time.
    */
   readonly fullSalvos: boolean;
+  /**
+   * Whether it holds its lasers' and neutral particle beams' shots for where they bite (see
+   * `holdsShots`), rather than fire each as soon as it is charged.
+   */
+  readonly holdsShots: boolean;
   /** Whether it turns its best-armoured section to the enemy near the range it wants. */
   readonly turnsArmour: boolean;
   /**
@@ -109,6 +116,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     managesPower: false,
     keepsRange: false,
     fullSalvos: false,
+    holdsShots: false,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -118,6 +126,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     managesPower: true,
     keepsRange: true,
     fullSalvos: true,
+    holdsShots: true,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -127,6 +136,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     managesPower: true,
     keepsRange: true,
     fullSalvos: true,
+    holdsShots: true,
     turnsArmour: true,
     withdrawsEarly: true,
   },
@@ -139,8 +149,10 @@ const EARLY_WITHDRAWAL = 1.5;
 const STANDOFF_FRACTION = 0.95;
 /**
  * A ship that cannot outrange its enemy closes to this fraction of its own reach: close enough
- * that a laser lands at about eleven times the intensity it reaches out to, well above what
- * ablative armour sheds by glowing (see `radiativeLimit`), so it burns through.
+ * that a charged particle beam lands at about eleven times the intensity it has at the edge of
+ * its reach, well above what ablative armour sheds by glowing (see `radiativeLimit`), and inside
+ * where the stock lasers' and neutral particle beams' shots land at full strength (see
+ * `fullStrengthRange`).
  */
 const CLOSE_FRACTION = 0.3;
 /** Within this multiple of the longer reach a ship is fighting, not just manoeuvring. */
@@ -240,6 +252,10 @@ const NUCLEAR_WARNING = 120;
 const COMBAT_PRIORITIES: readonly PowerSystem[] = ['weapons', 'shields', 'drive', 'capacitors'];
 const MANOEUVRE_PRIORITIES: readonly PowerSystem[] = ['drive', 'shields', 'weapons', 'capacitors'];
 
+/** The beam weapons that fire a steady beam, and those that fire shots (see `firesShots`). */
+const STEADY_BEAMS: ReadonlySet<string> = new Set(['charged-particle-beam']);
+const SHOT_WEAPONS: ReadonlySet<string> = new Set(['laser', 'neutral-particle-beam']);
+
 /** The enemy beam weapons each kind of shield counters. */
 const COUNTERED: Readonly<Record<ShieldType, 'laser' | 'charged-particle-beam'>> = {
   'magnetic-shield': 'charged-particle-beam',
@@ -307,16 +323,65 @@ const ownReach = (ship: OwnShipObservation): number =>
   Math.max(missileReachOf(ship), beamReach(ship), gunReach(ship));
 
 /**
- * How close the ship must be for its weapons to do the enemy harm, m. Its beams fire out to where
- * they land at `USEFUL_INTENSITY`, but burn armour only where they beat what it sheds by glowing:
- * about half that far against ablative armour, a quarter of the intensity. Taking the armour of
- * the enemy's nose as made out, or ablative until it is, that is its beams' reach scaled by
- * √(I/L). Its guns and missiles reach as they always do.
+ * The fraction of a charged particle beam's reach within which it burns a kind of armour. It
+ * fires out to where it lands at `USEFUL_INTENSITY`, but burns armour only where it beats what the
+ * armour sheds by glowing: about half that far against ablative armour, a quarter of the
+ * intensity. That is its reach scaled by √(I/L).
+ */
+const burnFraction = (armour: ArmourType): number =>
+  Math.min(1, Math.sqrt(USEFUL_INTENSITY / radiativeLimit(armour)));
+
+/**
+ * How close the ship must be for its weapons to do the enemy harm, m. Its charged particle beams
+ * burn armour only within `burnFraction` of their reach, taking the armour of the enemy's nose as
+ * made out, or ablative until it is. Its lasers and neutral particle beams bite hard within
+ * `CLOSE_FRACTION` of theirs. Its guns and missiles reach as they always do.
  */
 const biteReach = (ship: OwnShipObservation, enemy: ContactObservation): number => {
   const armour = enemy.sections.find((s) => s.kind === 'forward')?.armour.type ?? 'ablative';
-  const scale = Math.min(1, Math.sqrt(USEFUL_INTENSITY / radiativeLimit(armour)));
-  return Math.max(missileReachOf(ship), gunReach(ship), scale * beamReach(ship));
+  const { lasers, particleBeams } = ship.weapons;
+  return Math.max(
+    missileReachOf(ship),
+    gunReach(ship),
+    CLOSE_FRACTION * reachOf(lasers, (laser) => laser.effectiveRange),
+    ...particleBeams
+      .filter((beam) => beam.integrity > 0)
+      .map(
+        (beam) =>
+          (beam.kind === 'charged-particle' ? burnFraction(armour) : CLOSE_FRACTION) *
+          beam.effectiveRange,
+      ),
+  );
+};
+
+/**
+ * Whether a captain holds its shots now. A laser or a neutral particle beam fires one shot an
+ * hour, and a shot lands harder the closer the target, up to its full strength (see
+ * `fullStrengthRange`). So while the enemy closes, the captain holds a charged shot until it is
+ * that close, unless the wait would cost it a shot: it reckons how many more it could charge and
+ * fire before the ships pass, at their present closing speed, and fires now if holding would
+ * leave it one fewer. An enemy that is not getting closer, or is within full strength already,
+ * gets the shot at once. One weapon free to fire frees them all, as the order is the ship's.
+ */
+const holdsShots = (
+  ship: OwnShipObservation,
+  enemy: ContactObservation,
+  range: number,
+): boolean => {
+  const { lasers, particleBeams } = ship.weapons;
+  const closing = dot(
+    sub(ship.velocity, enemy.velocity),
+    normalize(sub(enemy.position, ship.position)),
+  );
+  return ![...lasers, ...particleBeams].some((weapon) => {
+    if (!weapon.shot || weapon.integrity <= 0 || range > weapon.effectiveRange) return false;
+    const full = weapon.shot.fullStrengthRange;
+    if (range <= full || closing <= 0) return true;
+    // Hours of charging, so shots still to come, before the ships pass: firing now, or holding.
+    const pass = range / closing / SHOT_CHARGE_TIME;
+    const wait = (range - full) / closing / SHOT_CHARGE_TIME;
+    return Math.floor(pass) > Math.floor(pass - wait);
+  });
 };
 
 /** Which damaged parts a captain has repaired first: moving, seeing, turning, then fighting. */
@@ -444,14 +509,31 @@ const enemyArsenal = () => {
         .map(effectiveRange),
     );
 
-  return { watch, reach, reachOfKinds };
+  /** The kinds of beam the enemy's known lasers and neutral particle beams fire their shots in. */
+  const shotKinds = (): BeamKind[] => [
+    ...new Set(
+      beamWeapons().flatMap((weapon): BeamKind[] =>
+        weapon.type === 'laser'
+          ? ['laser']
+          : weapon.type === 'neutral-particle-beam'
+            ? ['neutral-particle']
+            : [],
+      ),
+    ),
+  ];
+
+  return { watch, reach, reachOfKinds, shotKinds };
 };
 
 /** Whether an order is already standing, so giving it again would change nothing. */
 const inForce = (ship: OwnShipObservation, order: Order): boolean => {
   switch (order.type) {
     case 'weapons':
-      return ship.weapons.target === order.target && ship.weapons.mode === order.mode;
+      return (
+        ship.weapons.target === order.target &&
+        ship.weapons.mode === order.mode &&
+        (order.holdShots === undefined || ship.weapons.holdShots === order.holdShots)
+      );
     case 'roll':
       return ship.rolling === order.rolling;
     case 'repair':
@@ -640,13 +722,20 @@ const passClosingSpeed = (
  * skilled captain turns its best-armoured section to the enemy, unless enemy missiles are on
  * their way. It never pursues a withdrawing enemy.
  *
+ * It bears in mind that a laser or a neutral particle beam fires one shot an hour: on an attack run
+ * it does not turn back for worn armour or a failing sensor or drive when every such weapon the
+ * enemy is known to have has just fired, no steady beam bars the way, and it will be within its
+ * own reach before any of them is charged again.
+ *
  * Withdrawal: it withdraws once an armed ship has nothing left to fight with, or at its reserve
  * (a highly skilled one, out of the fight, with half the reserve again to spare). An attack run
  * is abandoned outside its own reach once any armoured section has half its armour left;
  * withdrawal can still fail under enemy fire. A ship built
  * without weapons stays.
  *
- * Weapons: it targets the enemy and fires its beams freely. It holds its kinetic guns' fire
+ * Weapons: it targets the enemy and fires its beams freely; a medium or high captain holds its
+ * lasers' and neutral particle beams' shots for where they land harder while that is worth the
+ * wait (see `holdsShots`), where a low one fires each as soon as it is charged. It holds its kinetic guns' fire
  * until the enemy is close enough that their slugs arrive before it could dodge them, so as not
  * to throw its slugs away. It launches a salvo of anti-ship missiles whenever the enemy is within
  * their reach, none of them is still in flight and no enemy missile is on its way to it: one
@@ -710,6 +799,8 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
    * while it closes or makes no passes.
    */
   let turningBack: { time: number; speed: number } | null = null;
+  /** When an enemy shot of each kind last landed on the ship, s. */
+  const shotLanded = new Map<BeamKind, number>();
   let damage: {
     time: number;
     sensor: number;
@@ -982,6 +1073,11 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
       if (observation.outcome || !enemy) return [];
       // It watches all the time, but reconsiders its plan only as often as its skill allows.
       arsenal.watch(observation, enemy);
+      for (const event of observation.events) {
+        if (event.type === 'hit' && event.target === side && event.attack !== 'charged-particle') {
+          shotLanded.set(event.attack, observation.time);
+        }
+      }
       if (observation.time < nextDecision - 1e-9) return [];
       nextDecision = observation.time + profile.reconsider;
       const ship = observation.ownShip;
@@ -1001,12 +1097,21 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
       const nuclearClose = threats.some(
         (t) => t.warhead === 'nuclear' && timeToClosest(ship, t) < NUCLEAR_WARNING,
       );
+      // When the enemy's known lasers and neutral particle beams could next fire: an hour after
+      // each kind's shot last landed, or already, for a kind whose shot has yet to land.
+      const shotKinds = arsenal.shotKinds();
+      const nextShot = Math.min(
+        ...shotKinds.map(
+          (kind) => (shotLanded.get(kind) ?? -Infinity) + SHOT_CHARGE_TIME - observation.time,
+        ),
+      );
       // Its guns hold their slugs until they cannot miss, unless its beams can fire anyway.
       const holdSlugs = gunReach(ship) > 0 && range > Math.max(gunReach(ship), beamReach(ship));
       const weapons: WeaponsOrder = {
         type: 'weapons',
         target: enemy.sideId,
         mode: holdSlugs ? 'hold-fire' : 'fire-freely',
+        holdShots: profile.holdsShots && holdsShots(ship, enemy, range),
       };
       // Short-ranged or outranged, a captain who predicts makes firing passes when it must close;
       // a highly skilled one makes them whenever it must close, rather than brake under fire.
@@ -1052,13 +1157,24 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
       );
       const crossingBeamFire = profile.predicts && range > reach && range <= enemyBeamReach;
       if (!crossingBeamFire) damage = null;
+      // A laser or a neutral particle beam that has fired takes an hour to charge again. With
+      // every one the enemy is known to have just fired, and no steady beam of its to cross on
+      // the way, a ship that will be within its own reach before any is charged has no more fire
+      // to come through: turning away then would only waste what it has already borne.
+      const respite =
+        shotKinds.length > 0 &&
+        arsenal.reachOfKinds(STEADY_BEAMS) <= reach &&
+        timeToClose(ship, enemy, range - reach) < nextShot;
       const failingApproach =
-        crossingBeamFire && approachFails(observation.time, ship, enemy, range - reach);
-      // The enemy's beams wear its nose only where they beat what that armour sheds by glowing;
-      // further out they only heat it. Rolling, it can bear several times as long under them.
+        crossingBeamFire && approachFails(observation.time, ship, enemy, range - reach) && !respite;
+      // The enemy's charged particle beams wear its nose only where they beat what that armour
+      // sheds by glowing, and its shots bite hard only close in; further out they do little.
+      // Rolling, it can bear several times as long under them.
       const nose = ship.sections.find((section) => section.kind === 'forward')?.armour.type;
-      const enemyBurnReach =
-        enemyBeamReach * Math.min(1, Math.sqrt(USEFUL_INTENSITY / radiativeLimit(nose ?? 'heavy')));
+      const enemyBurnReach = Math.max(
+        burnFraction(nose ?? 'heavy') * arsenal.reachOfKinds(STEADY_BEAMS),
+        CLOSE_FRACTION * arsenal.reachOfKinds(SHOT_WEAPONS),
+      );
       const canRoll = ship.sections.some((section) =>
         section.components.some((part) => part.type === 'thrusters' && part.integrity > 0),
       );
@@ -1072,6 +1188,7 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
         timeToClose(ship, enemy, enemyBurnReach - reach) > bearable;
       const exposed =
         range > reach &&
+        !respite &&
         (attackSpeed !== null || passSpeed !== null) &&
         timeToClose(ship, enemy, range - reach) > WITHDRAWAL_TIME &&
         (enemyReach > ATTACK_RUN_RATIO * reach || (enemyReach === 0 && underFire)) &&

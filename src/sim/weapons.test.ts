@@ -13,13 +13,15 @@ import {
   armedTestDesign,
   duelSetup,
   FACING_BLUE,
+  TEST_CHARGED_BEAM,
   TEST_LASER,
   testDesign,
   withComponent,
+  withForwardWeapon,
   withSection,
 } from './testing';
 import { vec3 } from './vector';
-import { SPEED_OF_LIGHT } from './beams';
+import { SHOT_BURN_TIME, SHOT_DISPERSION, shotPower, SPEED_OF_LIGHT } from './beams';
 
 const KM = 1000;
 const DEGREE = Math.PI / 180;
@@ -48,24 +50,27 @@ describe('lasers', () => {
     const fire = (range: number) => {
       const battle = createBattle(duelSetup(armedTestDesign(), armouredTarget(), range));
       fireAtRed(battle);
-      // Long enough that the extra 0.1 s the farther beam takes to arrive hardly counts.
+      // Long enough for the whole of the shot it arrived with to land.
       battle.advance(30);
       const hit = own(battle, 'blue').weapons.lastHit;
       const armour = section(own(battle, 'red'), 'forward').armour;
       return { hit, worn: armour.thickness - armour.remaining };
     };
-    // Close enough that both beams burn the ablative nose, above what it sheds by glowing.
-    const near = fire(30_000 * KM);
-    const far = fire(60_000 * KM);
+    // A shot lands far above what the ablative nose sheds by glowing, and burns it. Both ranges
+    // are beyond where its spot is at its narrowest.
+    const near = fire(60_000 * KM);
+    const far = fire(120_000 * KM);
     for (const [range, { hit }] of [
-      [30_000 * KM, near],
-      [60_000 * KM, far],
+      [60_000 * KM, near],
+      [120_000 * KM, far],
     ] as const) {
-      // Airy disc: r = 1.22 λR/D, intensity P/(πr²).
-      const radius = (1.22 * TEST_LASER.wavelength * range) / TEST_LASER.aperture;
+      // Airy disc: r = 1.22 λR/D, over `SHOT_DISPERSION` times its area for a shot; intensity
+      // P/(πr²) at the shot's power.
+      const radius =
+        (Math.sqrt(SHOT_DISPERSION) * 1.22 * TEST_LASER.wavelength * range) / TEST_LASER.aperture;
       expect(hit?.range).toBeCloseTo(range, -3);
       expect(hit?.spotRadius).toBeCloseTo(radius, 6);
-      expect(hit?.intensity).toBeCloseTo(TEST_LASER.beamPower / (Math.PI * radius ** 2), -2);
+      expect(hit?.intensity).toBeCloseTo(shotPower(TEST_LASER) / (Math.PI * radius ** 2), -2);
     }
     const nearIntensity = near.hit?.intensity ?? 0;
     const farIntensity = far.hit?.intensity ?? 1;
@@ -100,43 +105,41 @@ describe('lasers', () => {
     expect(own(holding, 'blue').energyLedger.beamEmitted).toBe(0);
   });
 
-  it('draws power and turns what does not leave in the beam into heat', () => {
-    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 30_000 * KM));
+  it('looses its shot at the power that empties it in the burn time', () => {
+    const battle = createBattle(duelSetup(armedTestDesign(), armouredTarget(), 30_000 * KM));
     fireAtRed(battle);
     battle.advance(1);
     const blue = own(battle, 'blue');
     const { delivered, beamEmitted } = blue.energyLedger;
-    expect(blue.power.systems.weapons.supplied).toBeCloseTo(
-      TEST_LASER.beamPower / TEST_LASER.efficiency,
-      -3,
-    );
-    expect(blue.weapons.lasers[0]?.beamPower).toBeCloseTo(TEST_LASER.beamPower, -3);
-    expect(beamEmitted).toBeCloseTo(delivered.weapons * TEST_LASER.efficiency, -3);
+    expect(blue.weapons.lasers[0]?.beamPower).toBeCloseTo(shotPower(TEST_LASER), -3);
+    expect(beamEmitted).toBeCloseTo(shotPower(TEST_LASER) * 1, -6);
+    // The shot was charged before the battle; it draws nothing while it leaves.
+    expect(delivered.weapons).toBe(0);
     // What landed on red is at most what blue sent out.
     const red = own(battle, 'red');
     expect(red.energyLedger.hitEnergy).toBeGreaterThan(0);
     expect(red.energyLedger.hitEnergy).toBeLessThanOrEqual(beamEmitted);
   });
 
-  it('throttles back as the ship overheats', () => {
+  it('charges more slowly as the ship overheats', () => {
     const hot = withComponent(armedTestDesign(), 'radiator', { retractedArea: 100 });
-    const battle = createBattle(duelSetup(hot, testDesign(), 30_000 * KM));
+    const battle = createBattle(duelSetup(hot, armouredTarget(), 30_000 * KM));
     fireAtRed(battle);
+    // Its shot spent, charging the next heats it faster than its small radiator sheds.
+    battle.advance(SHOT_BURN_TIME + 1);
     while (own(battle, 'blue').heat.temperature < (OVERHEAT_TEMPERATURE + CUTOFF_TEMPERATURE) / 2) {
+      if (battle.outcome || battle.time > 3_600) throw new Error('Never overheated');
       battle.advance(1);
     }
-    let limitBefore = 1;
-    for (let step = 0; step < 1000; step++) {
-      limitBefore = own(battle, 'blue').heat.thermalLimit;
-      battle.step();
-      if (own(battle, 'blue').weapons.lasers[0]?.firing) break;
-    }
+    const limitBefore = own(battle, 'blue').heat.thermalLimit;
+    battle.step();
     const blue = own(battle, 'blue');
-    const beam = blue.weapons.lasers[0]?.beamPower ?? 0;
-    expect(beam).toBeGreaterThan(0);
-    expect(beam).toBeCloseTo(TEST_LASER.beamPower * limitBefore, -3);
-    expect(beam).toBeLessThan(TEST_LASER.beamPower);
-    expect(blue.heat.thermalLimit).toBeLessThan(1);
+    const rated = TEST_LASER.beamPower / TEST_LASER.efficiency;
+    const { demand } = blue.power.systems.weapons;
+    expect(limitBefore).toBeLessThan(1);
+    expect(demand).toBeGreaterThan(0);
+    expect(demand).toBeCloseTo(rated * limitBefore, -3);
+    expect(blue.weapons.lasers[0]?.shot?.ready).toBe(false);
   });
 
   it('takes weapons orders while the battle is not advancing, but not at its own ship', () => {
@@ -151,6 +154,9 @@ describe('lasers', () => {
     }).toThrow();
   });
 });
+
+/** Far enough off that a shot lands without burning through a stock design's armour. */
+const FAR = 100_000 * KM;
 
 describe('hits', () => {
   it.each([
@@ -172,7 +178,7 @@ describe('hits', () => {
       for (const [axis, angle] of tilts) {
         const orientation = multiply(FACING_BLUE, fromAxisAngle(axis, angle));
         const battle = createBattle(
-          duelSetup(armedTestDesign(), handMadeDesign(id), 30_000 * KM, orientation),
+          duelSetup(armedTestDesign(), handMadeDesign(id), FAR, orientation),
         );
         battle.giveOrder('red', { type: 'radiators', deployed });
         battle.advance(5);
@@ -187,7 +193,7 @@ describe('hits', () => {
   it('lands broadside shots on the middle section or its mounts', () => {
     const broadside = multiply(FACING_BLUE, fromAxisAngle(vec3(0, 0, 1), Math.PI / 2));
     const battle = createBattle(
-      duelSetup(armedTestDesign(), handMadeDesign('bastion'), 30_000 * KM, broadside),
+      duelSetup(armedTestDesign(), handMadeDesign('bastion'), FAR, broadside),
     );
     fireAtRed(battle);
     const hits = hitsOn(battle.advance(16), 'red');
@@ -195,7 +201,8 @@ describe('hits', () => {
   });
 
   it('resists lasers better with ablative armour than with heavy armour of the same mass', () => {
-    const heavyThickness = 0.02;
+    // Thin enough that one shot burns through either.
+    const heavyThickness = 0.004;
     const timeToBreach = (armour: Design['sections'][number]['armour']) => {
       const target = withSection(testDesign(), 'forward', { armour });
       const battle = createBattle(duelSetup(armedTestDesign(), target, 30_000 * KM));
@@ -234,7 +241,7 @@ describe('hits', () => {
     const failed = events.findIndex((e) => e.type === 'structural-failure');
     const types = events
       .slice(0, failed + 1)
-      .filter((e) => e.type !== 'hit')
+      .filter((e) => e.type !== 'hit' && e.type !== 'shot')
       .map((e) => e.type);
     expect(types).toEqual(['armour-breached', 'component-lost', 'structural-failure']);
     const forward = section(own(battle, 'red'), 'forward');
@@ -248,9 +255,14 @@ describe('hits', () => {
 
 describe('integrity', () => {
   it("scales a drive's thrust with its units' integrity until every one is lost", () => {
-    // Red flies away from blue, so blue's beam lands on its unarmoured engine section.
+    // Red flies away from blue, so blue's steady beam lands on its unarmoured engine section.
     const battle = createBattle(
-      duelSetup(armedTestDesign(), testDesign(), 20_000 * KM, fromAxisAngle(vec3(0, 0, 1), 0)),
+      duelSetup(
+        withForwardWeapon(TEST_CHARGED_BEAM),
+        testDesign(),
+        5_000 * KM,
+        fromAxisAngle(vec3(0, 0, 1), 0),
+      ),
     );
     const { thrust } = designComponent(testDesign(), 'drive');
     battle.giveOrder('red', { type: 'burn', throttle: 1, duration: 3_600 });
@@ -277,12 +289,12 @@ describe('integrity', () => {
   });
 
   it("scales a radiator's area with its integrity", () => {
-    // Red's +y side, where its radiator is folded, faces blue.
+    // Red's +y side, where its radiator is folded, faces blue's steady beam.
     const battle = createBattle(
       duelSetup(
-        armedTestDesign(),
+        withForwardWeapon(TEST_CHARGED_BEAM),
         testDesign(),
-        20_000 * KM,
+        5_000 * KM,
         fromAxisAngle(vec3(0, 0, 1), Math.PI / 2),
       ),
     );
@@ -290,7 +302,7 @@ describe('integrity', () => {
     fireAtRed(battle);
     const seen: number[] = [];
     for (let i = 0; i < 1000; i++) {
-      battle.step(); // Resolve partial damage during a strong one-second shot.
+      battle.step();
       const red = own(battle, 'red');
       const radiator = section(red, 'middle').mounts[0];
       const integrity = radiator?.integrity ?? 0;

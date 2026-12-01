@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beamResistance } from './armour';
-import { effectiveRange } from './beams';
+import { effectiveRange, SHOT_BURN_TIME } from './beams';
 import {
   createBattle,
   TIME_STEP,
@@ -8,7 +8,7 @@ import {
   type BattleEvent,
   type OwnShipObservation,
 } from './battle';
-import type { ArmourType, SectionKind } from './design';
+import type { ArmourType, Design, SectionKind } from './design';
 import { BASE_TEMPERATURE, GLOW_CONDUCTED_SHARE, GLOW_COOLING_TIME, radiativeLimit } from './heat';
 import {
   armedTestDesign,
@@ -16,11 +16,12 @@ import {
   TEST_CHARGED_BEAM,
   TEST_LASER,
   testDesign,
+  withForwardWeapon,
   withSection,
 } from './testing';
 
-/** How far the test laser fires: where its beam falls to 1 MW/m². */
-const REACH = effectiveRange(TEST_LASER);
+/** How far the test charged particle beam fires: where its steady beam falls to 1 MW/m². */
+const REACH = effectiveRange(TEST_CHARGED_BEAM);
 
 /** A target whose nose carries 5 cm of armour of a kind. */
 const target = (type: ArmourType) =>
@@ -34,9 +35,17 @@ const nose = (ship: OwnShipObservation) => {
   return found;
 };
 
-/** Blue's laser fires on red's nose from `range` for `seconds`; the hits and the end state. */
-const fire = (type: ArmourType, range: number, seconds: number) => {
-  const battle = createBattle(duelSetup(armedTestDesign(), target(type), range));
+/**
+ * Blue's weapon fires on red's nose from `range` for `seconds`; the hits and the end state. Its
+ * weapon is the charged particle beam, which fires a steady beam, unless another design is given.
+ */
+const fire = (
+  type: ArmourType,
+  range: number,
+  seconds: number,
+  attacker: Design = withForwardWeapon(TEST_CHARGED_BEAM),
+) => {
+  const battle = createBattle(duelSetup(attacker, target(type), range));
   battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
   const events = battle.advance(seconds);
   const hits = events.flatMap((e: BattleEvent) =>
@@ -47,7 +56,7 @@ const fire = (type: ArmourType, range: number, seconds: number) => {
   return { battle, events, hits, red, worn: armour.thickness - armour.remaining };
 };
 
-describe('armour shedding a laser by glowing', () => {
+describe('armour shedding a beam by glowing', () => {
   it('has radiative limits of about 0.38 MW/m² for heavy armour and 4.1 MW/m² for ablative', () => {
     expect(radiativeLimit('heavy')).toBeCloseTo(0.379e6, -4);
     expect(radiativeLimit('ablative')).toBeCloseTo(4.13e6, -4);
@@ -82,13 +91,14 @@ describe('armour shedding a laser by glowing', () => {
     // The beam burns at (I − L)/(ρe) in every step from the one it first lands in.
     const lit = seconds - (hits[0]?.time ?? 0) + TIME_STEP;
     const expected =
-      ((intensity - radiativeLimit('ablative')) * lit) / beamResistance('ablative', 'laser');
+      ((intensity - radiativeLimit('ablative')) * lit) /
+      beamResistance('ablative', 'charged-particle');
     expect(worn).toBeCloseTo(expected, 5);
     // Burning, the surface glows at its hottest.
     expect(nose(red).surfaceTemperature).toBeCloseTo(3_000, 0);
   });
 
-  it('cannot keep a laser off heavy armour, which glows only to 1,700 K', () => {
+  it('cannot keep a beam off heavy armour, which glows only to 1,700 K', () => {
     const { hits, worn, red } = fire('heavy', 0.7 * REACH, 30);
     expect(hits[0]?.intensity ?? 0).toBeGreaterThan(radiativeLimit('heavy'));
     expect(worn).toBeGreaterThan(0);
@@ -116,23 +126,26 @@ describe('armour shedding a laser by glowing', () => {
     expect(seen?.surfaceTemperature).toBe(nose(red).surfaceTemperature);
   });
 
-  it('sheds particle beams alike: heated through its depth, it still radiates from its surface', () => {
-    const particle = withSection(testDesign(), 'forward', { mounts: [TEST_CHARGED_BEAM] });
-    const reach = effectiveRange(TEST_CHARGED_BEAM);
-    const shed = (range: number) => {
-      const battle = createBattle(duelSetup(particle, target('ablative'), range));
-      battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
-      const hits = battle.advance(10).flatMap((e) => (e.type === 'hit' ? [e] : []));
-      return { intensity: hits[0]?.intensity ?? 0, red: own(battle, 'red') };
-    };
-    // Far out, below the limit, it only glows; close in, it wears the armour away.
-    const far = shed(0.9 * reach);
-    expect(far.intensity).toBeLessThan(radiativeLimit('ablative'));
-    expect(nose(far.red).armour.remaining).toBe(nose(far.red).armour.thickness);
-    expect(nose(far.red).surfaceTemperature).toBeGreaterThan(BASE_TEMPERATURE);
-    const near = shed(0.1 * reach);
-    expect(near.intensity).toBeGreaterThan(radiativeLimit('ablative'));
-    expect(nose(near.red).armour.remaining).toBeLessThan(nose(near.red).armour.thickness);
+  it('sheds a laser shot alike for the seconds it lands: only the excess burns the armour', () => {
+    const thick = withSection(testDesign(), 'forward', {
+      armour: { type: 'ablative', thickness: 1 },
+    });
+    const battle = createBattle(
+      duelSetup(armedTestDesign(), thick, 0.7 * effectiveRange(TEST_LASER)),
+    );
+    battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
+    const hits = battle.advance(SHOT_BURN_TIME + 2).flatMap((e) => (e.type === 'hit' ? [e] : []));
+    const intensity = hits[0]?.intensity ?? 0;
+    const limit = radiativeLimit('ablative');
+    expect(intensity).toBeGreaterThan(limit);
+    const red = own(battle, 'red');
+    expect(nose(red).armour.thickness - nose(red).armour.remaining).toBeCloseTo(
+      ((intensity - limit) * SHOT_BURN_TIME) / beamResistance('ablative', 'laser'),
+      6,
+    );
+    // Of what landed, the armour shed L/I, and a quarter of that soaked into the ship.
+    const { hitEnergy, heatConducted } = red.energyLedger;
+    expect(heatConducted).toBeCloseTo((GLOW_CONDUCTED_SHARE * hitEnergy * limit) / intensity, -3);
   });
 
   it('shows in how the ship looks: by section on its own ship, hottest first', () => {
@@ -150,8 +163,9 @@ describe('armour shedding a laser by glowing', () => {
     expect(seen?.appearance.armourGlow).toEqual([
       { section: 'forward', temperature: nose(near.red).surfaceTemperature },
     ]);
-    // Far off, they make out no section, yet the hot spot shows: hottest, with no section.
-    const far = fire('ablative', 0.7 * REACH, 30);
+    // Far off, where a laser's shot lands, they make out no section, yet the hot spot shows:
+    // hottest, with no section.
+    const far = fire('ablative', 0.7 * effectiveRange(TEST_LASER), 5, armedTestDesign());
     const distant = far.battle.observe('blue').contacts[0];
     expect(distant?.sections).toEqual([]);
     expect(distant?.appearance.armourGlow).toEqual([
@@ -171,7 +185,7 @@ describe('armour shedding a laser by glowing', () => {
     const thin = withSection(testDesign(), 'forward', {
       armour: { type: 'ablative', thickness: 0.002 },
     });
-    const battle = createBattle(duelSetup(armedTestDesign(), thin, 0.1 * REACH));
+    const battle = createBattle(duelSetup(withForwardWeapon(TEST_CHARGED_BEAM), thin, 0.1 * REACH));
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
     battle.advance(30);
     const red = own(battle, 'red');

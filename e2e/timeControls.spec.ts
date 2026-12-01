@@ -1,23 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { selectedTimeCompression, timeCompressionButton } from './freeBattle';
 
-for (const scenario of ['routine', 'own-damage', 'contact-damage']) {
+for (const scenario of ['routine', 'own-damage', 'contact-damage', 'own-shot']) {
   test(`time compression and accessible slowdown reason: ${scenario}`, async ({ page }) => {
     await page.goto('/');
     await page.evaluate(async (scenario) => {
-      const damage = scenario !== 'routine';
+      const damage = scenario === 'own-damage' || scenario === 'contact-damage';
+      const shot = scenario === 'own-shot';
       const { createBattle } = await import('../src/sim/battle');
-      const { armedTestDesign, testDesign, duelSetup } = await import('../src/sim/testing');
+      const { armedTestDesign, testDesign, duelSetup, TEST_CHARGED_BEAM, withForwardWeapon } =
+        await import('../src/sim/testing');
       const { IDENTITY } = await import('../src/sim/quaternion');
       const { createBattleRunner } = await import('../src/game/battleRunner');
       const { createTimeControls } = await import('../src/ui/timeControls');
       const { createDamagePanel } = await import('../src/ui/damagePanel');
       const viewer = scenario === 'own-damage' ? 'red' : 'blue';
-      // Facing blue, red loses its forward section well before the battle ends.
+      // Blue's steady charged particle beam is routine fire: from the edge of its reach it only
+      // warms red, and from close in it wrecks red's parts well before the battle ends. A laser's
+      // shot is not routine.
       const setup = duelSetup(
-        armedTestDesign(),
+        shot ? armedTestDesign() : withForwardWeapon(TEST_CHARGED_BEAM),
         testDesign(),
-        damage ? 20_000e3 : 50_000e3,
+        shot ? 50_000e3 : damage ? 5_000e3 : 12_000e3,
         scenario === 'contact-damage' ? undefined : IDENTITY,
       );
       // The viewer is the player's side; the other is the computer's.
@@ -40,7 +44,7 @@ for (const scenario of ['routine', 'own-damage', 'contact-damage']) {
         while (!runner.slowdownEvent && battle.time < 3600) runner.update(0.1);
       }
       if (scenario === 'contact-damage') {
-        // The player's lasers damage the contact, which no longer slows time.
+        // The player's beam damages the contact, which no longer slows time.
         let enemyDamaged = false;
         while (!enemyDamaged && !battle.outcome && battle.time < 3600) {
           enemyDamaged = runner
@@ -77,6 +81,11 @@ for (const scenario of ['routine', 'own-damage', 'contact-damage']) {
       const message = await reason.textContent();
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
       await expect(reason).toHaveText(message ?? '');
+      await timeCompressionButton(page, '100×').click();
+      await expect(selectedTimeCompression(page)).toHaveText('100×');
+    } else if (scenario === 'own-shot') {
+      await expect(selectedTimeCompression(page)).toHaveText('1×');
+      await expect(reason).toHaveText('Slowed to 1×: Blue: laser shot fired');
       await timeCompressionButton(page, '100×').click();
       await expect(selectedTimeCompression(page)).toHaveText('100×');
     } else {

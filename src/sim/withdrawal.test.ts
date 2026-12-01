@@ -4,6 +4,7 @@ import { withComputerCaptains } from './command';
 import { pointDefenceRange } from './pointDefence';
 import {
   armedTestDesign,
+  armouredAllOver,
   defendedTestDesign,
   duelSetup,
   launchingTestDesign,
@@ -163,13 +164,21 @@ describe('stranding', () => {
 
 describe('a computer captain facing a withdrawal', () => {
   it('keeps firing at the withdrawing enemy but never pursues it', () => {
-    const setup = duelSetup(testDesign(), armedTestDesign(), 20_000 * KM);
+    // Blue is armoured thickly enough to outlast the shot red's laser arrived with.
+    const setup = duelSetup(armouredAllOver(testDesign()), armedTestDesign(), 20_000 * KM);
     const battle = withComputerCaptains(createBattle(setup));
-    battle.advance(MINUTE);
+    // Red's captain gives its first orders, and its laser begins its shot.
+    battle.advance(1);
     expect(battle.observe('red').ownShip.manoeuvre?.goal).toBe('hold');
+    expect(battle.observe('red').ownShip.weapons.lasers[0]?.firing).toBe(true);
     battle.giveOrder('blue', { type: 'withdraw' });
-    const events = battle.advance(10 * MINUTE);
+    // Its shot goes on landing on the withdrawing ship.
+    const landed = () => battle.observe('blue').ownShip.energyLedger.hitEnergy;
+    const before = landed();
+    battle.advance(5);
+    expect(battle.observe('red').ownShip.weapons.lasers[0]?.firing).toBe(true);
+    expect(landed()).toBeGreaterThan(before);
+    battle.advance(10 * MINUTE);
     expect(battle.observe('red').ownShip.manoeuvre).toBeNull();
-    expect(events.some((e) => e.type === 'hit' && e.attacker === 'red')).toBe(true);
   });
 });

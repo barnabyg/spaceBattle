@@ -61,10 +61,10 @@ describe('responding to standoff fire', () => {
     expect(response).toMatchObject({ type: 'hit', attacker: 'red' });
   }, 60_000);
 
-  it('presses on with a worn nose when its guns will reach sooner than a withdrawal would end', () => {
-    // Head-on, the Sling's attack run wears half its nose away some 20,000 km out. Closing at
-    // over 12 km/s, its guns reach the Lance within the 30 minutes a withdrawal would still
-    // spend under fire, so it keeps on, as before it turned away and coasted past unarmed.
+  it('presses on with a worn nose when its guns will reach before the next shot is charged', () => {
+    // Head-on, the Lance's shots wear the Sling's nose on its attack run. Each takes an hour to
+    // charge, and closing at over 12 km/s its guns reach the Lance before the next, so it keeps
+    // on rather than turn away and coast past unarmed.
     const designs = [archetypeDesign('sling'), archetypeDesign('lance')] as const;
     const battle = withComputerCaptains(
       createBattle({
@@ -80,7 +80,7 @@ describe('responding to standoff fire', () => {
       impact = events.find((event) => event.type === 'impact' && event.attacker === 'blue');
       const own = battle.observe('blue').ownShip;
       const nose = own.sections.find((section) => section.kind === 'forward')?.armour;
-      if (nose && nose.remaining <= nose.thickness / 2 && !own.withdrawing) pressedOn = true;
+      if (nose && nose.remaining < nose.thickness && !own.withdrawing) pressedOn = true;
     }
     expect(pressedOn).toBe(true);
     expect(impact).toMatchObject({ type: 'impact', attacker: 'blue', target: 'red' });
@@ -164,7 +164,7 @@ const reproduction = (skill: CaptainSkill = 'medium') => {
 
 describe('massive weapon-range mismatches', () => {
   it.each(['medium', 'high'] as const)(
-    'at %s skill builds closing speed and, its guns nearer than a withdrawal would end, presses home with its nose worn',
+    'at %s skill builds closing speed and presses home through the laser’s shots, its nose worn',
     (skill) => {
       const battle = reproduction(skill);
       battle.advance(9_000);
@@ -181,24 +181,27 @@ describe('massive weapon-range mismatches', () => {
       expect(distance(own.position, enemy.position)).toBeLessThan(200_000 * KM);
       expect(own.power.priorities[0]).toBe('drive');
       expect(own.withdrawing).toBe(false);
-      // Half its armour goes some 30,000 km out, under half an hour from its guns' reach at
-      // that speed: turning away then would only keep it under fire for longer.
+      // The Lance's shots wear its nose on the way in, but each takes an hour to charge: it does
+      // not turn back, and its guns reach the Lance.
       let worn = false;
-      while (!battle.outcome) {
-        battle.advance(10);
+      let struck = false;
+      const events: BattleEvent[] = [];
+      while (!battle.outcome && !struck) {
+        events.push(...battle.advance(10));
+        struck = events.some((event) => event.type === 'impact' && event.attacker === 'red');
         const ship = battle.observe('red').ownShip;
         worn ||= ship.sections.some(
-          (section) => section.armour.remaining <= section.armour.thickness / 2,
+          (section) => section.armour.remaining < section.armour.thickness,
         );
         expect(ship.withdrawing).toBe(false);
       }
       expect(worn).toBe(true);
-      // The Lance's engine armour holds its drive, so the guns reach its reactor.
-      expect(battle.outcome.winner).toBe('red');
-      expect(battle.outcome.sides[0]?.loss).toEqual({
-        result: 'destroyed',
-        cause: 'reactor-breach',
-      });
+      expect(struck).toBe(true);
+      // Its slugs break through the Lance's armour within the minute.
+      events.push(...battle.advance(60));
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: 'armour-breached', side: 'blue' }),
+      );
     },
     60_000,
   );

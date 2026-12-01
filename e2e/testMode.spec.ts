@@ -140,11 +140,14 @@ test('a nuclear warhead going off near the enemy strips the mounts facing it', a
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByLabel('Our missiles in flight')).toHaveText('1');
   await fastest(page);
+  // The Lance's shot landing on the Pyre on the way drops time to 1×; raise it again.
+  const testLog = page.getByRole('region', { name: 'Test log', includeHidden: true });
+  await expect(testLog).toContainText('Red laser hit Blue', { timeout: SIMULATION_EXPECT_TIMEOUT });
+  await fastest(page);
 
   // A near miss: the warhead goes off by its proximity fuse 1 km from the Lance, and its X-rays
   // wreck the laser facing the burst while the armour holds. The computer captain pulled the
   // Lance's radiators in against the hull as the missile closed, and they come through.
-  const testLog = page.getByRole('region', { name: 'Test log', includeHidden: true });
   await expect(testLog).toContainText(/Blue missile \d+ detonated 10 kt 1\.00 km from Red/, {
     timeout: SIMULATION_EXPECT_TIMEOUT,
   });

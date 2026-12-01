@@ -191,10 +191,14 @@ describe('ship appearance', () => {
   });
 
   it('shows where a beam is landing on the ship, in its body frame', () => {
-    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 30_000 * KM));
+    // Red's nose is armoured thickly enough to outlast the shot.
+    const armoured = withSection(testDesign(), 'forward', {
+      armour: { type: 'ablative', thickness: 1 },
+    });
+    const battle = createBattle(duelSetup(armedTestDesign(), armoured, 30_000 * KM));
     expect(contactOf(battle, 'blue').appearance.beamsLanding).toEqual([]);
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
-    battle.advance(15.5); // Observe during a burst, after its light has reached red.
+    battle.advance(5); // Observe during the shot, after its light has reached red.
     const red = contactOf(battle, 'blue').appearance;
     // Red faces blue nose-on, so the beam lands on the middle of its nose, give or take blue's
     // tracking error of a few millimetres.
@@ -221,7 +225,8 @@ describe('ship appearance', () => {
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
     const radiator = (b: Battle) =>
       contactOf(b, 'blue').appearance.parts.some((p) => p.section === 'middle' && p.mount === 0);
-    battle.advance(1);
+    // Before the shot's light arrives, a tenth of a second away.
+    battle.step();
     expect(radiator(battle)).toBe(true);
     let lost = false;
     for (let t = 0; t < 120 && !lost; t++) {

@@ -1,4 +1,3 @@
-import { radiativeLimit } from './heat';
 import { describe, expect, it } from 'vitest';
 import { archetypeDesign } from '../data/testing';
 import { OPENING_PASS, scenarioFor } from '../data/scenarios';
@@ -7,6 +6,7 @@ import {
   type Battle,
   type BattleEvent,
   type BattleSetup,
+  type CaptainSkill,
   type SideObservation,
   type SideSetup,
 } from './battle';
@@ -37,8 +37,13 @@ import {
   withSection,
   armouredAllOver,
 } from './testing';
-import { distance, dot, normalize, sub } from './vector';
-import { effectiveRange } from './beams';
+import { distance, dot, normalize, sub, vec3 } from './vector';
+import {
+  effectiveRange,
+  fullStrengthRange,
+  SHOT_CHARGE_TIME,
+  USEFUL_SHOT_INTENSITY,
+} from './beams';
 import { sureRange } from './kinetic';
 
 const KM = 1000;
@@ -129,7 +134,7 @@ describe('computer captain', () => {
     });
   });
 
-  it('outranging its enemy, holds just inside its own reach, where its laser only heats ablative armour', () => {
+  it('outranging its enemy, holds just inside its own reach, where its shots only scratch ablative armour', () => {
     const battle = againstIdlePlayer(
       archetypeDesign('lance'),
       archetypeDesign('bastion'),
@@ -141,26 +146,28 @@ describe('computer captain', () => {
     expect(order?.range).toBeGreaterThan(LANCE_REACH);
     expect(order?.range).toBeLessThan(BASTION_REACH);
 
-    // From its first hit, an hour of fire.
+    // Up to its first shots landing, and the minute after.
     const events: BattleEvent[] = [];
     const redHits = () =>
       events.flatMap((e) => (e.type === 'hit' && e.attacker === 'red' ? [e] : []));
     while (redHits().length === 0 && battle.time < 12 * HOUR) events.push(...battle.advance(60));
-    events.push(...battle.advance(HOUR));
+    events.push(...battle.advance(60));
     const hits = redHits();
     expect(hits.length).toBeGreaterThan(0);
-    // Every hit landed from beyond the reach of the enemy's lasers...
+    // With the enemy not closing, it does not hold its shots: both lasers fired.
+    expect(events.filter((e) => e.type === 'shot' && e.attacker === 'red')).toHaveLength(2);
+    // Every hit landed from beyond the reach of the enemy's laser...
     for (const hit of hits) expect(hit.range).toBeGreaterThan(LANCE_REACH);
-    // ...below what the Lance's ablative armour sheds by glowing: it heats the Lance, but every
-    // section keeps all its armour.
-    const lance = battle.observe('blue').ownShip;
+    // ...near the edge of its own, where a shot lands only a little above what fire control
+    // counts as useful: it burns millimetres off the Lance's ablative armour.
     for (const hit of hits.filter((h) => h.mount === null)) {
-      expect(hit.intensity).toBeLessThan(radiativeLimit('ablative'));
+      expect(hit.intensity).toBeLessThan(1.5 * USEFUL_SHOT_INTENSITY);
     }
+    const lance = battle.observe('blue').ownShip;
     for (const section of lance.sections) {
-      expect(section.armour.remaining).toBe(section.armour.thickness);
+      expect(section.armour.remaining).toBeGreaterThan(0.8 * section.armour.thickness);
     }
-    expect(lance.energyLedger.heatConducted).toBeGreaterThan(0);
+    expect(lance.sections.some((s) => s.armour.remaining < s.armour.thickness)).toBe(true);
   }, 20_000); // Simulates hours of battle; takes a few seconds.
 
   it('outranged, makes firing passes: drive first, no braking under fire, back only while it can afford it', () => {
@@ -721,7 +728,9 @@ describe('computer captain', () => {
     }
     const orders = createComputerCaptain(redOf(setup)).decide(battle.observe('red'));
     expect(orders.map((order) => order.type)).not.toContain('withdraw');
-    expect(orders).toContainEqual({ type: 'weapons', target: 'blue', mode: 'fire-freely' });
+    expect(orders).toContainEqual(
+      expect.objectContaining({ type: 'weapons', target: 'blue', mode: 'fire-freely' }),
+    );
     for (const order of orders) battle.giveOrder('red', order);
   });
 
@@ -911,4 +920,58 @@ describe('two computer captains', () => {
     expect(second.outcome).toStrictEqual(first.outcome);
     expect(second.observe('blue')).toStrictEqual(first.observe('blue'));
   }, 20_000);
+});
+
+describe('a computer captain holding its shots', () => {
+  const REACH = effectiveRange(TEST_LASER);
+  /** The weapons order of blue's captain, the enemy `range` away and closing at `speed`. */
+  const ordered = (range: number, speed: number, skill: CaptainSkill = 'medium') => {
+    const setup = duelSetup(armedTestDesign(), testDesign(), range);
+    const [blueStart, redStart] = setup.scenario.starts;
+    const blue = setup.sides.find((side) => side.id === 'blue');
+    if (!blueStart || !redStart || !blue) throw new Error('No starts');
+    const battle = createBattle({
+      ...setup,
+      scenario: {
+        ...setup.scenario,
+        starts: [blueStart, { ...redStart, velocity: vec3(-speed, 0, 0) }],
+      },
+    });
+    const orders = createComputerCaptain({ ...blue, skill }).decide(battle.observe('blue'));
+    return orders.find((order) => order.type === 'weapons');
+  };
+
+  const FULL = fullStrengthRange(TEST_LASER);
+
+  /** Hours of charging until the ships pass, and until the enemy is within full strength. */
+  const hours = (range: number, speed: number) => ({
+    pass: range / speed / SHOT_CHARGE_TIME,
+    wait: (range - FULL) / speed / SHOT_CHARGE_TIME,
+  });
+
+  it('holds them for full strength while the wait costs it no shot before the ships pass', () => {
+    // At 40 km/s the ships pass in under an hour: it has this one shot either way.
+    expect(hours(0.7 * REACH, 40e3).pass).toBeLessThan(1);
+    expect(ordered(0.7 * REACH, 40e3)).toMatchObject({ mode: 'fire-freely', holdShots: true });
+  });
+
+  it('fires now when holding would leave it one shot fewer before the ships pass', () => {
+    // At 20 km/s the ships pass in 1.4 hours: fired now, it charges another in time; held for
+    // the 0.6 of an hour until full strength, it does not.
+    const { pass, wait } = hours(0.7 * REACH, 20e3);
+    expect(pass).toBeGreaterThan(1);
+    expect(pass - wait).toBeLessThan(1);
+    expect(ordered(0.7 * REACH, 20e3)).toMatchObject({ holdShots: false });
+  });
+
+  it('fires at once at an enemy that is not getting closer, or is within full strength', () => {
+    expect(ordered(0.7 * REACH, 0)).toMatchObject({ holdShots: false });
+    expect(ordered(0.7 * REACH, -20e3)).toMatchObject({ holdShots: false });
+    expect(FULL).toBeGreaterThan(0.3 * REACH);
+    expect(ordered(0.3 * REACH, 40e3)).toMatchObject({ holdShots: false });
+  });
+
+  it('does not hold them at low skill', () => {
+    expect(ordered(0.7 * REACH, 40e3, 'low')).toMatchObject({ holdShots: false });
+  });
 });

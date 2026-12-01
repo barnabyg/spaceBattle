@@ -58,10 +58,18 @@ export interface EnergyLedger {
   /** The part of the drive's energy carried off in its exhaust; the rest became heat. */
   readonly driveExhaust: number;
   /**
-   * Energy actually emitted in laser and particle beams. Subtract the change in laser local
-   * storage as well when balancing delivered weapons energy against waste heat.
+   * Energy that left in beams: charged particle beams' steady fire, and the shots of lasers and
+   * neutral particle beams. A shot's energy was stored earlier, or the ship arrived with it.
    */
   readonly beamEmitted: number;
+  /**
+   * Beam energy lasers and neutral particle beams put into their shots as they charged; the rest
+   * of the power they drew became heat. The energy held in shots is what the ship arrived with,
+   * plus this, less the shots in `beamEmitted` and `shotLost`.
+   */
+  readonly shotStored: number;
+  /** Stored shot energy lost with what damaged lasers and neutral particle beams could hold. */
+  readonly shotLost: number;
   /**
    * The part of the weapons' energy that kinetic guns put into their slugs' kinetic energy,
    * counting the charge drawn towards shots not yet fired; the rest became heat.
@@ -98,6 +106,8 @@ export const EMPTY_LEDGER: EnergyLedger = {
   capacitorLost: 0,
   driveExhaust: 0,
   beamEmitted: 0,
+  shotStored: 0,
+  shotLost: 0,
   slugEnergy: 0,
   hitEnergy: 0,
   beamDeflected: 0,
@@ -215,10 +225,10 @@ export const powerFlowOf = (
 /**
  * Settles the step's power and heat once the drive has fired: shares out power, moves energy in
  * and out of the capacitors, adds the waste heat and radiates heat away at the ship's
- * temperature, keeping the ledger. Lasers store energy or discharge their local buffers,
- * particle beams emit immediately, and
- * the fraction `ship.weapons.slugFraction` goes into slugs. Only energy actually emitted is
- * counted as beamEmitted; energy still in laser buffers has not become heat.
+ * temperature, keeping the ledger. Of the weapons' power, what charged particle beams carry off,
+ * what lasers and neutral particle beams store in their shots and the fraction
+ * `ship.weapons.slugFraction` that goes into slugs do not become heat; the rest does, so a
+ * charging weapon heats the ship as it charges and a shot leaves without heating it.
  */
 export const settlePowerAndHeat = (ship: ShipState, dt: number): void => {
   const drive = designComponent(ship.design, 'drive');
@@ -250,10 +260,10 @@ export const settlePowerAndHeat = (ship: ShipState, dt: number): void => {
   const reactorHeat =
     (flow.reactorOutput * (1 - plant.reactorEfficiency)) / plant.reactorEfficiency;
   const driveHeat = driveShare.supplied * drive.wasteHeatFraction;
-  settleBeamWeapons(ship);
-  const beam = ship.weapons.beamWeapons.reduce((sum, state) => sum + state.beamPower, 0);
+  const beams = settleBeamWeapons(ship, dt);
   const slug = weapons.supplied * ship.weapons.slugFraction;
-  const generated = reactorHeat + driveHeat + shields.supplied + weapons.supplied - beam - slug;
+  const generated =
+    reactorHeat + driveHeat + shields.supplied + weapons.supplied - beams.useful - slug;
   const { emittance } = workingRadiators(ship.design, ship.integrity, ship.radiatorsDeployed);
   // The coolant loop bypasses the radiators rather than chill the ship below its base temperature.
   const surplus = ship.heat - thermal.heatCapacity * BASE_TEMPERATURE;
@@ -279,7 +289,9 @@ export const settlePowerAndHeat = (ship: ShipState, dt: number): void => {
     capacitorDischarged: ledger.capacitorDischarged + flow.discharge * dt,
     capacitorLost: ledger.capacitorLost + lost,
     driveExhaust: ledger.driveExhaust + (driveShare.supplied - driveHeat) * dt,
-    beamEmitted: ledger.beamEmitted + beam * dt,
+    beamEmitted: ledger.beamEmitted + beams.emitted * dt,
+    shotStored: ledger.shotStored + beams.stored,
+    shotLost: ledger.shotLost + beams.lost,
     slugEnergy: ledger.slugEnergy + slug * dt,
     hitEnergy: ledger.hitEnergy,
     beamDeflected: ledger.beamDeflected,

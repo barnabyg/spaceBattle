@@ -151,7 +151,7 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     2,
-    'particle beam brawler with a laser and a coolant shield',
+    'particle beam brawler with a laser and point defence',
     specify(
       'Brand',
       'frigate',
@@ -161,7 +161,8 @@ export const OPPONENTS: readonly Opponent[] = [
         'radiator-light',
         'charged-particle-beam',
         'laser-400',
-        'coolant-shield',
+        'point-defence',
+        'magazine-rounds',
       ],
       [
         ['ablative', 0.08],
@@ -173,7 +174,7 @@ export const OPPONENTS: readonly Opponent[] = [
   ),
   opponent(
     2,
-    'shielded laser frigate with a gun',
+    'heavy laser frigate with a gun and point defence',
     specify(
       'Aegis',
       'frigate',
@@ -184,7 +185,8 @@ export const OPPONENTS: readonly Opponent[] = [
         'laser-500',
         'kinetic-gun',
         'magazine-slugs',
-        'magnetic-shield',
+        'point-defence',
+        'magazine-rounds',
       ],
       [
         ['ablative', 0.05],

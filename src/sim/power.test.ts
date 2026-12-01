@@ -43,6 +43,12 @@ const ledgerChecker = (battle: Battle, design: Design, side = 'blue') => {
     const now = battle.observe(side).ownShip;
     const { delivered, ...ledger } = now.energyLedger;
     const stored = [now.power.stored, -start.power.stored];
+    // The beam energy its lasers and neutral particle beams hold in their shots.
+    const shots = (ship: OwnShipObservation) =>
+      [...ship.weapons.lasers, ...ship.weapons.particleBeams].reduce(
+        (total, weapon) => total + (weapon.shot?.storedEnergy ?? 0),
+        0,
+      );
     const heat = [now.heat.heat, -start.heat.heat];
     // Electrical energy: what the reactor made is now stored, was lost with damaged capacitors,
     // or was delivered to a system.
@@ -72,6 +78,12 @@ const ledgerChecker = (battle: Battle, design: Design, side = 'blue') => {
         delivered.weapons,
         -ledger.beamEmitted,
         -ledger.slugEnergy,
+        // A shot leaves without heating the ship: it was stored, not turned to heat. So what the
+        // shots held at the start and no longer hold, less what was lost with damaged weapons,
+        // is beam that left without having been drawn since.
+        shots(start),
+        -shots(now),
+        -ledger.shotLost,
       ],
     );
     // Heat: what came in less what was radiated away is what the ship now holds.

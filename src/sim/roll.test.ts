@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { archetypeDesign } from '../data/testing';
-import { effectiveRange } from './beams';
+import { effectiveRange, shotPower } from './beams';
 import { createBattle, type Battle, type BattleSetup, type OwnShipObservation } from './battle';
 import { withComputerCaptains } from './command';
 import { componentSlots } from './components';
 import { rollShare } from './damage';
 import type { ArmourType } from './design';
 import { fullCondition, type ShipCondition } from './ship';
-import { armedTestDesign, duelSetup, TEST_LASER, testDesign, withSection } from './testing';
+import {
+  armedTestDesign,
+  duelSetup,
+  TEST_CHARGED_BEAM,
+  TEST_LASER,
+  testDesign,
+  withForwardWeapon,
+  withSection,
+} from './testing';
 import { ROLL_FIRING_SHARE } from './weapons';
 
-/** How far the test laser fires: where its beam falls to 1 MW/m². */
-const REACH = effectiveRange(TEST_LASER);
+/** How far the test charged particle beam fires: where its steady beam falls to 1 MW/m². */
+const REACH = effectiveRange(TEST_CHARGED_BEAM);
 
 /** A target whose nose carries 5 cm of armour of a kind. */
 const target = (type: ArmourType = 'ablative') =>
@@ -25,9 +33,11 @@ const nose = (ship: OwnShipObservation) => {
   return found;
 };
 
-/** Blue fires on red's nose from 30% of its reach for 30 s, red rolling or not. */
+/** Blue's steady beam fires on red's nose from 30% of its reach for 30 s, red rolling or not. */
 const underFire = (rolling: boolean) => {
-  const battle = createBattle(duelSetup(armedTestDesign(), target(), 0.3 * REACH));
+  const battle = createBattle(
+    duelSetup(withForwardWeapon(TEST_CHARGED_BEAM), target(), 0.3 * REACH),
+  );
   battle.giveOrder('red', { type: 'roll', rolling });
   battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
   const hits = battle.advance(30).flatMap((e) => (e.type === 'hit' ? [e] : []));
@@ -82,15 +92,20 @@ describe('rolling to spread beam heat', () => {
   });
 
   it("fires the ship's own beams at half power while it rolls", () => {
-    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 30_000e3));
+    // Armour thick enough that the shot does not burn through the target's nose.
+    const thick = withSection(testDesign(), 'forward', {
+      armour: { type: 'ablative', thickness: 1 },
+    });
+    const battle = createBattle(duelSetup(armedTestDesign(), thick, 30_000e3));
     battle.giveOrder('blue', { type: 'roll', rolling: true });
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
     battle.advance(5);
+    // Its laser's shot leaves at half its power, and at all of it once the roll stops.
     const laser = own(battle, 'blue').weapons.lasers[0];
-    expect(laser?.beamPower).toBeCloseTo(ROLL_FIRING_SHARE * TEST_LASER.beamPower, -3);
+    expect(laser?.beamPower).toBeCloseTo(ROLL_FIRING_SHARE * shotPower(TEST_LASER), -3);
     battle.giveOrder('blue', { type: 'roll', rolling: false });
     battle.advance(1);
-    expect(own(battle, 'blue').weapons.lasers[0]?.beamPower).toBeCloseTo(TEST_LASER.beamPower, -3);
+    expect(own(battle, 'blue').weapons.lasers[0]?.beamPower).toBeCloseTo(shotPower(TEST_LASER), -3);
   });
 
   it('is refused while the thrusters are wrecked', () => {
@@ -130,8 +145,8 @@ describe('rolling to spread beam heat', () => {
         .sections.flatMap((s) => s.mounts)
         .find((m) => m.type === 'charged-particle-beam') as never,
     );
-    // Beyond its own reach and under fire, it rolls...
-    expect(run(0.5 * REACH).rolling).toBe(true);
+    // Beyond its own reach, with a shot landing on it, it rolls...
+    expect(run(0.5 * effectiveRange(TEST_LASER)).rolling).toBe(true);
     // ...but within it, it does not, so its beam bears in full.
     expect(run(0.5 * torchReach).rolling).toBe(false);
   });
