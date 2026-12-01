@@ -42,6 +42,45 @@ describe('a campaign', () => {
     expect(frigates.some((d) => designCost(d) <= campaign.credits)).toBe(true);
   });
 
+  it('offers a ready-made design of every hull size its opponents field, the larger ones to work up to', () => {
+    const campaign = newCampaign(7);
+    const fielded = new Set(OPPONENTS.map((o) => o.design.hullSize));
+    expect(new Set(campaign.designs.map((d) => d.hullSize))).toEqual(fielded);
+    for (const design of campaign.designs) {
+      expect(designCost(design) <= campaign.credits, design.name).toBe(
+        design.hullSize === 'frigate',
+      );
+      // Each is a fair match for the tier that fields its hull size: within that tier's budget.
+      const budgets = BALANCE.tiers
+        .filter((t) =>
+          OPPONENTS.some((o) => o.tier === t.tier && o.design.hullSize === design.hullSize),
+        )
+        .map((t) => t.budget);
+      expect(designCost(design), design.name).toBeLessThanOrEqual(Math.max(...budgets));
+    }
+  });
+
+  it('lets the owner of a ready-made ship earn the next hull size up in a handful of wins against their equals', () => {
+    const campaign = newCampaign(7);
+    const sizes = ['frigate', 'cruiser', 'battleship'] as const;
+    const cheapest = (hullSize: string) =>
+      Math.min(...campaign.designs.filter((d) => d.hullSize === hullSize).map(designCost));
+    sizes.slice(1).forEach((next, i) => {
+      const owned = cheapest(sizes[i] ?? '');
+      // The best-paid tier that fields the hull size owned.
+      const reward = Math.max(
+        ...BALANCE.tiers
+          .filter((t) => OPPONENTS.some((o) => o.tier === t.tier && o.design.hullSize === sizes[i]))
+          .map((t) => t.reward),
+      );
+      // Selling the ship owned goes towards the next. Enough wins to be worked for, few enough to
+      // be reached with every win's repairs still to pay.
+      const wins = (cheapest(next) - BALANCE.saleShare * owned) / reward;
+      expect(wins, next).toBeGreaterThan(3);
+      expect(wins, next).toBeLessThan(8);
+    });
+  });
+
   it('deducts the cost of a ship built and adds it to the hangar', () => {
     const campaign = newCampaign(7);
     const design = campaign.designs[0];

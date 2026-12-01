@@ -82,6 +82,26 @@ describe('campaign files', () => {
     expect(slots.filter((s) => s.component.type === 'drive')).toHaveLength(2);
   });
 
+  it('load a campaign saved when only frigates were offered, adding the ready-made cruiser and battleship', () => {
+    const campaign = underWay();
+    const frigates = campaign.designs.filter((d) => d.hullSize === 'frigate');
+    // As saved then, and with one of its designs changed since: the campaign's own copy is kept.
+    const [first, ...others] = frigates;
+    if (!first) throw new Error('No frigate');
+    const kept = { ...first, reserve: first.reserve + 1 };
+    const saved = saveCampaign({ ...campaign, designs: [kept, ...others] });
+    const loaded = loadCampaign(saved);
+    expect(loaded.designs.slice(0, frigates.length)).toEqual([kept, ...others]);
+    expect(loaded.designs.slice(frigates.length).map((d) => d.hullSize)).toEqual([
+      'cruiser',
+      'battleship',
+    ]);
+    expect(loaded.designs).toEqual(
+      newCampaign(21).designs.map((d) => (d.id === kept.id ? kept : d)),
+    );
+    expect({ ...loaded, designs: [] }).toEqual({ ...campaign, designs: [] });
+  });
+
   it('refuse a file that is not a campaign, is damaged, or comes from a newer version', () => {
     expect(() => loadCampaign('{}')).toThrow('not a campaign file');
     expect(() => loadCampaign('[1, 2')).toThrow('not a campaign file');

@@ -52,16 +52,27 @@ export interface Campaign {
 }
 
 /**
- * The ready-made designs a new campaign offers: three frigates, one with a laser and a gun, one
- * with a gun and a few missiles, and one with missiles and a charged particle beam.
+ * The ready-made designs a campaign offers: three frigates, one with a laser and a gun, one with a
+ * gun and a few missiles, and one with missiles and a charged particle beam, any of which the
+ * starting credits buy; and a cruiser and a battleship to work up to, each a match for the
+ * opponents of the tiers that field its hull size.
  */
-const STARTER_DESIGNS = ['lance', 'sling', 'quiver'] as const;
+const STARTER_DESIGNS = ['lance', 'sling', 'quiver', 'bastion', 'rampart'] as const;
+
+/**
+ * Designs with any ready-made design they lack added after them. A campaign begun when fewer
+ * were offered gains the rest this way; a design it already has under the same id is kept as it is.
+ */
+export const withStarterDesigns = (designs: readonly Design[]): readonly Design[] => [
+  ...designs,
+  ...STARTER_DESIGNS.filter((id) => !designs.some((d) => d.id === id)).map(handMadeDesign),
+];
 
 /** A new campaign: starting credits, the starter designs and an empty hangar. */
 export const newCampaign = (seed: number): Campaign => ({
   credits: BALANCE.startingCredits,
   hangar: [],
-  designs: STARTER_DESIGNS.map(handMadeDesign),
+  designs: withStarterDesigns([]),
   seed: seed >>> 0,
   battles: 0,
   shipsBuilt: 0,

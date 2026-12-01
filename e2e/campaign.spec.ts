@@ -64,6 +64,9 @@ test('a new campaign builds its first ship, fights tier 1 and is paid for the wi
   await expect(page.getByLabel('Credits', { exact: true })).toHaveText('10,500,000 cr');
   await expect(page.getByRole('region', { name: 'Hangar' })).toContainText('No ships yet');
   await expect(page.getByRole('button', { name: 'Fight tier 1' })).toBeDisabled();
+  // A cruiser and a battleship are offered to work up to, beyond the starting credits.
+  await expect(page.getByRole('button', { name: 'Build Bastion' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Build Rampart' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Build Quiver' }).click();
   const afterBuilding = await credits(page);
@@ -96,6 +99,27 @@ test('a new campaign builds its first ship, fights tier 1 and is paid for the wi
   await page.getByRole('button', { name: 'Restock Ship 1' }).click();
   await expect(condition).toContainText('full');
   expect(await credits(page)).toBeLessThan(beforeRestock);
+});
+
+test('the top tier sends a battleship under a high skill captain against the ship chosen', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // Test mode shows the enemy's design in battle; the campaign plays the same.
+  await page.getByRole('checkbox', { name: 'Test mode' }).check();
+  await page.getByRole('button', { name: 'Campaign', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Fight tier \d+$/ })).toHaveCount(4);
+  await page.getByRole('button', { name: 'Build Lance' }).click();
+  await page.getByRole('button', { name: 'Fight tier 4' }).click();
+  await expect(page.getByRole('heading', { name: 'Tier 4 battle' })).toBeVisible();
+  await expect(
+    page.getByText(/built on up to 78,000,000 cr, with a high skill captain/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Fight', exact: true }).click();
+  await page.getByRole('tab', { name: 'Enemy', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Enemy design' })).toContainText(
+    /(Sovereign|Leviathan|Juggernaut) class/,
+  );
 });
 
 test('a forfeited ship leaves the hangar, and with nothing left to afford the campaign is over', async ({

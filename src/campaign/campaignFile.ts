@@ -3,7 +3,7 @@ import { designComponentsOfType, parseDesign, type Design } from '../sim/design'
 import { IDENTITY } from '../sim/quaternion';
 import { createShip, fullCondition, type ShipCondition } from '../sim/ship';
 import { ZERO } from '../sim/vector';
-import type { Campaign, CampaignShip } from './campaign';
+import { withStarterDesigns, type Campaign, type CampaignShip } from './campaign';
 
 /** What a campaign file says it is. */
 export const CAMPAIGN_FILE_FORMAT = 'space-battle-campaign';
@@ -102,7 +102,9 @@ const ship = (value: unknown, version: number): CampaignShip => {
 
 /**
  * Reads a campaign file of any version. Throws, with a message for the player, a file that is not
- * a campaign, comes from a newer version of the game, or is damaged.
+ * a campaign, comes from a newer version of the game, or is damaged. A campaign saved when the game
+ * offered fewer ready-made designs gains the ones it lacks (see `withStarterDesigns`), so it can
+ * build towards every tier.
  */
 export const loadCampaign = (fileText: string): Campaign => {
   let data: unknown;
@@ -127,7 +129,7 @@ export const loadCampaign = (fileText: string): Campaign => {
   return {
     credits,
     hangar: hangar.map((s: unknown) => ship(s, version)),
-    designs: designs.map(design),
+    designs: withStarterDesigns(designs.map(design)),
     seed: count(campaign.seed),
     battles: count(campaign.battles),
     shipsBuilt: count(campaign.shipsBuilt),

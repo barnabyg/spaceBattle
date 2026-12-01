@@ -18,13 +18,26 @@ export interface Tier {
  * and pay. Prices are in credits; a frigate costs about 9 to 10 million, a cruiser about 28 million and a battleship about 77 million.
  */
 export const BALANCE = {
-  /** The campaign's tiers, easiest first. */
+  /**
+   * The campaign's tiers, easiest first. Tiers 1 and 2 field frigates, tier 3 cruisers and tier 4
+   * battleships, each budget just covering the hand-made designs of that hull size, so a ship of
+   * the same hull size meets its equals. A win pays roughly two fifths of the tier's budget, less
+   * at tier 1: with repairs at half the price of new, about six wins at tier 2 raise a frigate's
+   * owner the price of a cruiser, about seven at tier 3 a cruiser's owner the price of a
+   * battleship, and at every tier from the second a ship lost is replaced in two or three wins.
+   * Tier 4 pays most for its budget because a battleship there fights its equal and comes home
+   * with the heaviest repairs.
+   */
   tiers: [
     { tier: 1, budget: 9e6, skill: 'low', reward: 3e6 },
     { tier: 2, budget: 11e6, skill: 'medium', reward: 5e6 },
     { tier: 3, budget: 29e6, skill: 'high', reward: 12e6 },
+    { tier: 4, budget: 78e6, skill: 'high', reward: 36e6 },
   ] satisfies readonly Tier[],
-  /** What a new campaign starts with, credits: enough for a modest frigate and a little over. */
+  /**
+   * What a new campaign starts with, credits: enough for a modest frigate and a little over. The
+   * cruiser and the battleship it also offers are earned.
+   */
   startingCredits: 10.5e6,
   /**
    * Repairs cost this share of the price of new for the share of each component, armour and

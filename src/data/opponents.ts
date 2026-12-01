@@ -28,6 +28,19 @@ const CRUISER = [
   'capacitor-heavy',
   'sensor-6',
 ] as const;
+/** Battleship machinery: drive, thrusters, reactor, two capacitors, sensor and four radiators. */
+const BATTLESHIP = [
+  'drive-heavy',
+  'thrusters-heavy',
+  'reactor-heavy',
+  'capacitor-heavy',
+  'capacitor-heavy',
+  'sensor-6',
+  'radiator-heavy',
+  'radiator-heavy',
+  'radiator-heavy',
+  'radiator-heavy',
+] as const;
 
 type Armour = readonly [ArmourType, number];
 
@@ -252,6 +265,87 @@ export const OPPONENTS: readonly Opponent[] = [
         ['ablative', 0.02],
       ],
       1_600e3,
+    ),
+  ),
+  opponent(
+    4,
+    'laser battleship with particle beams behind a magnetic shield and coolant shields',
+    specify(
+      'Sovereign',
+      'battleship',
+      [
+        ...BATTLESHIP,
+        'laser-long-range',
+        'laser-long-range',
+        'charged-particle-beam',
+        'charged-particle-beam',
+        'magnetic-shield',
+        'coolant-shield',
+        'coolant-shield',
+      ],
+      [
+        ['ablative', 0.06],
+        ['ablative', 0.03],
+        ['ablative', 0.03],
+      ],
+      5_600e3,
+    ),
+  ),
+  opponent(
+    4,
+    'missile battleship with guns, point defence and anti-missile missiles',
+    specify(
+      'Leviathan',
+      'battleship',
+      [
+        ...BATTLESHIP,
+        'launcher-fast',
+        'launcher-fast',
+        'magazine-spike-12',
+        'magazine-spike-12',
+        'magazine-wasp-16',
+        'magazine-wasp-16',
+        'kinetic-gun',
+        'kinetic-gun',
+        'magazine-slugs',
+        'point-defence',
+        'point-defence',
+        'magazine-rounds',
+      ],
+      [
+        ['ablative', 0.06],
+        ['ablative', 0.04],
+        ['ablative', 0.04],
+      ],
+      5_600e3,
+    ),
+  ),
+  opponent(
+    4,
+    'laser and neutral particle beam battleship with a gun, a charged particle beam and point defence',
+    specify(
+      'Juggernaut',
+      'battleship',
+      [
+        ...BATTLESHIP,
+        'laser-long-range',
+        'neutral-particle-beam',
+        'kinetic-gun',
+        'magazine-slugs',
+        'charged-particle-beam',
+        'point-defence',
+        'point-defence',
+        'point-defence',
+        'magazine-rounds',
+        'coolant-shield',
+        'coolant-shield',
+      ],
+      [
+        ['ablative', 0.06],
+        ['ablative', 0.04],
+        ['ablative', 0.04],
+      ],
+      5_600e3,
     ),
   ),
 ];
