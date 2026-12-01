@@ -4,6 +4,10 @@ import { UI_EXPECT_TIMEOUT, UI_TEST_TIMEOUT } from './e2e/timeouts';
 // Override with E2E_PORT to run two checkouts side by side.
 const port = Number(process.env.E2E_PORT ?? 5199);
 
+// PROTOTYPE: the browser tests describe main's continuous beams, so the server they start runs
+// with the charged-shot prototype off (see src/sim/chargedShotPrototype.ts).
+process.env.VITE_PROTO_CHARGED ??= '0';
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: UI_TEST_TIMEOUT,

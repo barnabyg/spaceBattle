@@ -15,9 +15,19 @@ const setting = (name: string, fallback: number): number => {
   return given === undefined || given === '' ? fallback : Number(given);
 };
 
+const viteEnvironment = (import.meta as { env?: Record<string, unknown> }).env ?? {};
+
+/**
+ * On in the game. Off under the test runners, whose tests describe main's continuous beams, so
+ * they do not exercise the prototype: Vitest sets VITEST, and the Playwright configuration sets
+ * VITE_PROTO_CHARGED=0 for the server it starts. The prototype's batch runner turns it back on.
+ */
+const enabledByDefault =
+  environment.VITEST === undefined && viteEnvironment.VITE_PROTO_CHARGED !== '0';
+
 export const CHARGED_SHOT = {
   /** Off, lasers and neutral particle beams fire continuously as on main. */
-  enabled: setting('PROTO_CHARGED', 1) !== 0,
+  enabled: setting('PROTO_CHARGED', enabledByDefault ? 1 : 0) !== 0,
   /** Time to charge a shot at full supply, s. */
   chargeTime: setting('PROTO_CHARGE_TIME', 3_600),
   /** Time a full shot takes to leave, s. */

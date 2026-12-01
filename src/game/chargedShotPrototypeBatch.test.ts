@@ -17,6 +17,8 @@ const scenarioId = process.env.PROTO_SCENARIO ?? 'head-on';
 const seed = Number(process.env.PROTO_SEED ?? 1);
 const only = process.env.PROTO_ONLY?.split(',');
 const trace = process.env.PROTO_TRACE;
+// The prototype is off under Vitest by default; this runner fights with it on unless told not to.
+if (out) CHARGED_SHOT.enabled = Number(process.env.PROTO_CHARGED ?? 1) !== 0;
 
 const pairs = HAND_MADE_PAIRS.filter(([blue, red]) => blue !== red)
   .filter(([blue, red]) => !only || only.includes(`${blue}/${red}`))
