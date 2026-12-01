@@ -34,7 +34,8 @@ for (const rendering of ['full', 'plain'] as const)
       const { createInstrumentView } = (await import(
         viewPath
       )) as typeof import('../src/ui/instrumentView');
-      // At 70% of its reach the laser lands below what ablative armour sheds: it only glows.
+      // At 70% of its reach the laser's shot lands well above what ablative armour sheds: the
+      // nose glows at its hottest while a little of it burns away.
       const target = withSection(testDesign(), 'forward', {
         armour: { type: 'ablative', thickness: 0.05 },
       });
@@ -82,7 +83,8 @@ for (const rendering of ['full', 'plain'] as const)
     }, rendering);
     const glowing = await page.evaluate(() => {
       const { glow } = window as unknown as { glow: GlowHarness };
-      glow.advance(30);
+      // Most of the way through the shot's ten seconds.
+      glow.advance(8);
       glow.holdFire();
       // The last light lands well within a second; then only the armour's glow is left.
       glow.advance(1);

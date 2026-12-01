@@ -52,12 +52,14 @@ for (const rendering of ['full', 'plain'] as const)
         return { cyan, orange };
       };
       const initial = draw();
+      // Two seconds of each laser's ten-second shot: enough to show it firing and to damage the
+      // other ship's unarmoured nose without breaking it off.
       battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
-      battle.advance(15.1);
+      battle.advance(2);
       const firing = draw();
       battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'hold-fire' });
       battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'fire-freely' });
-      battle.advance(15.1);
+      battle.advance(2);
       const damaged = draw();
       battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'hold-fire' });
       battle.advance(1);

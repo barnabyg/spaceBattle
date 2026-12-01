@@ -43,6 +43,8 @@ export const describeTestEvent = (event: BattleEvent, sides: readonly SideSetup[
       const spot = event.spotRadius.toLocaleString('en-GB', { maximumFractionDigits: 1 });
       return `${time} ${nameOf(event.attacker)} ${BEAM_TEXT[event.attack].toLowerCase()} hit ${nameOf(event.target)} ${partText(event.section, event.mount)} · ${formatMW(event.power)}${describeShielding(event)} · ${intensity} MW/m² · spot ${spot} m · range ${formatKm(event.range)}`;
     }
+    case 'shot':
+      return `${time} ${nameOf(event.attacker)} ${BEAM_TEXT[event.attack].toLowerCase()} shot fired at ${nameOf(event.target)} from ${partText(event.section, event.mount)} · ${formatGJ(event.energy)} · range ${formatKm(event.range)}`;
     case 'impact':
       return `${time} ${nameOf(event.attacker)} ${IMPACT_TEXT[event.munition].toLowerCase()} hit ${nameOf(event.target)} ${partText(event.section, event.mount)} · ${formatGJ(event.energy)} · ${formatKmPerS(event.speed)}`;
     case 'launch': {

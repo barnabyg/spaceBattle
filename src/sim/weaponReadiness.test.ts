@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBattle } from './battle';
+import { SHOT_BURN_TIME } from './beams';
 import { vec3 } from './vector';
 import {
   duelSetup,
@@ -57,12 +58,22 @@ describe('weapon range information', () => {
       'capacitor',
       { capacity: 0, maxDischarge: 0 },
     );
-    const battle = createBattle(duelSetup(design, testDesign(), 10_000e3));
+    const target = withSection(testDesign(), 'forward', {
+      armour: { type: 'ablative', thickness: 10 },
+    });
+    const battle = createBattle(duelSetup(design, target, 30_000e3));
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
+    // Its laser looses the shot it arrived with, and then has no power to charge the next.
     battle.advance(1);
     expect(battle.observe('blue').ownShip.weapons.readiness[0]).toMatchObject({
       inRange: true,
+      status: 'firing',
+    });
+    battle.advance(SHOT_BURN_TIME);
+    expect(battle.observe('blue').ownShip.weapons.readiness[0]).toMatchObject({
+      inRange: true,
       status: 'no-power',
+      charge: 0,
     });
   });
 

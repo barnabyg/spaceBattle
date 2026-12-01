@@ -10,11 +10,18 @@ import { deltaVWith, massProperties } from '../sim/ship';
 import { kineticGunRange } from '../sim/kinetic';
 import { missileDeltaV, missileReach } from '../sim/missile';
 import { pointDefenceRange } from '../sim/pointDefence';
-import { effectiveRange, type BeamWeaponDesign } from '../sim/beams';
+import {
+  effectiveRange,
+  firesShots,
+  fullShotEnergy,
+  SHOT_CHARGE_TIME,
+  type BeamWeaponDesign,
+} from '../sim/beams';
 import { designFullDeflection } from '../sim/shields';
 import { designMissiles } from '../sim/weapons';
 import {
   capitalise,
+  formatDuration,
   formatGeV,
   formatKilotons,
   formatKm,
@@ -76,11 +83,19 @@ const describeAntiMissiles = (design: Design): string => {
     .join(' · ');
 };
 
-/** Beam weapons of one kind: how many, their beam power together and the longest reach. */
-const describeBeams = (weapons: readonly BeamWeaponDesign[]): string =>
-  weapons.length === 0
-    ? 'None'
-    : `${weapons.length} · ${formatMW(weapons.reduce((total, w) => total + w.beamPower, 0))} beam · reach ${formatKm(Math.max(...weapons.map(effectiveRange)))}`;
+/**
+ * Beam weapons of one kind: how many, what they fire and the longest reach. Charged particle
+ * beams fire a steady beam, shown by their beam power together; lasers and neutral particle beams
+ * fire shots, shown by the largest shot's energy and the time a shot takes to charge.
+ */
+const describeBeams = (weapons: readonly BeamWeaponDesign[]): string => {
+  if (weapons.length === 0) return 'None';
+  const reach = `reach ${formatKm(Math.max(...weapons.map(effectiveRange)))}`;
+  const fires = weapons.every(firesShots)
+    ? `${Math.round(Math.max(...weapons.map(fullShotEnergy)) / 1e9).toLocaleString('en-GB')} GJ shot · ${formatDuration(SHOT_CHARGE_TIME)} to charge`
+    : `${formatMW(weapons.reduce((total, w) => total + w.beamPower, 0))} beam`;
+  return `${weapons.length} · ${fires} · ${reach}`;
+};
 
 /**
  * A design's shields: the hardest protons its magnetic shields turn away entirely, the laser power

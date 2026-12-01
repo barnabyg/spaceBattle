@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBattle, type BattleEvent, type BattleSetup } from '../sim/battle';
-import { effectiveRange } from '../sim/beams';
+import { effectiveRange, SHOT_CHARGE_TIME } from '../sim/beams';
 import {
   armedTestDesign,
   duelSetup,
@@ -10,6 +10,7 @@ import {
   testDesign,
   testSetup,
   testSides,
+  withSection,
 } from '../sim/testing';
 import { vec3 } from '../sim/vector';
 import { createNarrator } from './narration';
@@ -253,5 +254,48 @@ describe('battle narration', () => {
       component: 'capacitor',
     });
     expect(narrator.narrate(observe(), [unseen(0), unseen(1)])).toHaveLength(1);
+  });
+
+  it('tells of our shot firing, an enemy shot landing once, and our next shot coming ready', () => {
+    const thick = { armour: { type: 'ablative', thickness: 1 } } as const;
+    const armed = () => withSection(armedTestDesign(), 'forward', thick);
+    const battle = createBattle(duelSetup(armed(), armed(), 30_000e3));
+    const narrator = createNarrator('blue', sides);
+    const told: string[] = [];
+    const advance = (seconds: number) => {
+      const events = battle.advance(seconds);
+      const lines = narrator.narrate(battle.observe('blue'), events);
+      told.push(...lines.map((line) => line.text));
+      return lines;
+    };
+    advance(1);
+    battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
+    battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'fire-freely' });
+    // Second by second through both shots: red's is told once, though it lands for ten seconds.
+    for (let second = 0; second < 12; second++) advance(1);
+    expect(told).toEqual([
+      'Our laser fires its shot: 1,440 GJ from 30,000 km.',
+      'Enemy laser shot landing on our forward section!',
+    ]);
+    // Its next shot ready an hour on, it fires again; held, the captain is told it waits.
+    told.length = 0;
+    battle.giveOrder('blue', {
+      type: 'weapons',
+      target: 'red',
+      mode: 'fire-freely',
+      holdShots: true,
+    });
+    battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'hold-fire' });
+    advance(SHOT_CHARGE_TIME - 60);
+    expect(told).toEqual([]);
+    const ready = advance(120);
+    expect(ready).toEqual([
+      {
+        time: battle.time,
+        text: 'Our laser’s shot is ready: held for our order.',
+        about: 'own',
+        major: true,
+      },
+    ]);
   });
 });

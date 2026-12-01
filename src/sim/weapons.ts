@@ -4,6 +4,9 @@ import {
   beamKindOf,
   beamWeaponPower,
   effectiveRange,
+  firesShots,
+  fullShotEnergy,
+  shotPower,
   SPEED_OF_LIGHT,
   type BeamWeaponDesign,
 } from './beams';
@@ -103,12 +106,22 @@ export const workingReach = (ship: ShipState): number => {
 
 /**
  * The share of its power a beam weapon fires at while its ship rolls (see `RollOrder`): its mount
- * faces the target for only part of each turn.
+ * faces the target for only part of each turn. A shot leaves at that share of its power, taking
+ * longer to empty.
  */
 export const ROLL_FIRING_SHARE = 0.5;
 
-/** One beam weapon's state: a laser's or a particle beam's. */
+/**
+ * One beam weapon's state: a laser's or a particle beam's. A charged particle beam fires a steady
+ * beam. A laser or a neutral particle beam charges a shot and looses it (see `firesShots`): it
+ * charges whenever it has room, whatever its orders, and looses a full shot at the target once
+ * the ship fires freely, the target is within its effective range and its shots are not held.
+ */
 export interface BeamWeaponState {
+  /** Beam energy stored towards its shot, J; always zero for a charged particle beam. */
+  readonly charge: number;
+  /** Whether it is loosing a shot: it goes on until the shot is spent or interrupted. */
+  readonly loosing: boolean;
   /** Its place in the ship's component slots. */
   readonly slot: number;
   readonly weapon: BeamWeaponDesign;
@@ -186,6 +199,11 @@ export interface WeaponsState {
    * their slugs, rather than only within their sure range (see `slugReach`).
    */
   readonly longRangeSlugs: boolean;
+  /**
+   * Whether the lasers and neutral particle beams hold their shots once charged, rather than
+   * loose them as soon as they can (see `WeaponsOrder`).
+   */
+  readonly holdShots: boolean;
   /** Lasers and particle beams, in the order of the ship's component slots. */
   readonly beamWeapons: readonly BeamWeaponState[];
   readonly kineticGuns: readonly KineticGunState[];
@@ -317,20 +335,37 @@ export interface Beam {
 }
 
 /**
+ * The beam energy a weapon's shot holds when full, J: a full shot's, less in proportion as the
+ * weapon is damaged. Zero for a charged particle beam.
+ */
+export const shotCapacity = (ship: ShipState, state: BeamWeaponState): number =>
+  firesShots(state.weapon) ? fullShotEnergy(state.weapon) * (ship.integrity[state.slot] ?? 0) : 0;
+
+/** Whether a weapon's shot is full: it holds all its capacity, and has some. */
+export const shotReady = (ship: ShipState, state: BeamWeaponState): boolean => {
+  const capacity = shotCapacity(ship, state);
+  // The allowance stops rounding error in the charge from holding a shot back a step.
+  return capacity > 0 && state.charge >= capacity * (1 - 1e-9);
+};
+
+/**
  * Every ship starts a battle with no target and holding fire, its point defence on missiles
- * only and its automatic missile defence on.
+ * only and its automatic missile defence on. It arrives with its shots charged, to loose at will.
  */
 export const initialWeapons = (design: Design): WeaponsState => ({
   target: null,
   mode: 'hold-fire',
   aim: null,
   longRangeSlugs: false,
+  holdShots: false,
   beamWeapons: componentSlots(design).flatMap((slot, i) =>
     slot.component.type === 'laser' ||
     slot.component.type === 'charged-particle-beam' ||
     slot.component.type === 'neutral-particle-beam'
       ? [
           {
+            charge: firesShots(slot.component) ? fullShotEnergy(slot.component) : 0,
+            loosing: false,
             slot: i,
             weapon: slot.component,
             attack: beamKindOf(slot.component),
@@ -398,6 +433,8 @@ export const weaponFireBlocker = (
 /**
  * Decides which weapons fire this step and the power they ask for: when firing freely at a target
  * within their effective range, as much as their integrity and the ship's temperature allow.
+ * A laser or neutral particle beam asks for that power to charge its shot whenever it has room,
+ * whatever its orders, and for none while it looses one (see `BeamWeaponState`).
  * A kinetic gun also needs slugs left, and asks only for what its next shot still needs.
  * `range` is the distance to the ordered target, or null without one. Phase 1 turrets bear in
  * every direction; firing arcs come later. Point defence, given rounds, fires on enemy missiles
@@ -415,8 +452,25 @@ export const aimWeapons = (
   let slug = 0;
   const beamWeapons = weapons.beamWeapons.map((state) => {
     const integrity = ship.integrity[state.slot] ?? 0;
-    const firing =
-      weaponFireBlocker(ship, state.slot, range, effectiveRange(state.weapon)) === null;
+    const clear = weaponFireBlocker(ship, state.slot, range, effectiveRange(state.weapon)) === null;
+    if (firesShots(state.weapon)) {
+      // It looses a full shot once it may, and goes on with one it has begun until something
+      // interrupts it; holding shots keeps one from beginning. Otherwise it charges.
+      const loosing =
+        clear &&
+        state.charge > 0 &&
+        (state.loosing || (shotReady(ship, state) && !weapons.holdShots));
+      const room =
+        Math.max(0, shotCapacity(ship, state) - state.charge) /
+        beamEfficiency(state.weapon) /
+        TIME_STEP;
+      const wanted = loosing
+        ? 0
+        : Math.min(beamWeaponPower(state.weapon) * integrity * limit, room);
+      demand += wanted;
+      return { ...state, loosing, firing: loosing, demand: wanted };
+    }
+    const firing = clear;
     // Rolling, a mount faces the target for only part of each turn.
     const facing = ship.rolling ? ROLL_FIRING_SHARE : 1;
     const wanted = firing ? beamWeaponPower(state.weapon) * integrity * limit * facing : 0;
@@ -471,18 +525,71 @@ export const aimWeapons = (
   };
 };
 
+/** What the beam weapons did with their power in a step. */
+export interface BeamWeaponsSettled {
+  /** Power that left in beams, steady ones and shots alike, W. */
+  readonly emitted: number;
+  /**
+   * Power that neither became heat nor is still to: what steady beams carried off, and the beam
+   * energy charging weapons put into their shots, W.
+   */
+  readonly useful: number;
+  /** Beam energy charging weapons put into their shots, J. */
+  readonly stored: number;
+  /** Stored beam energy lost with what damaged weapons can no longer hold, J. */
+  readonly lost: number;
+}
+
 /**
- * Settles each beam weapon's output once power is allocated, before heat accounting: a firing
- * weapon puts its efficiency's share of the power it was given into its beam, continuously (for a
- * neutral particle beam, only what survives the stripping).
+ * Settles each beam weapon's output over a step of `dt` seconds once power is allocated, before
+ * heat accounting. A charged particle beam puts its efficiency's share of the power it was given
+ * into its beam. A laser or neutral particle beam puts that share into its shot (for a neutral
+ * particle beam, only what would survive the stripping), the rest becoming heat as it charges;
+ * loosing a shot, it empties the store at `shotPower`, `ROLL_FIRING_SHARE` of it while the ship
+ * rolls. A damaged weapon holds less, and what no longer fits is lost with it.
  */
-export const settleBeamWeapons = (ship: ShipState): void => {
+export const settleBeamWeapons = (ship: ShipState, dt: number): BeamWeaponsSettled => {
   const share = weaponsShare(ship);
+  let emitted = 0;
+  let useful = 0;
+  let stored = 0;
+  let lost = 0;
   const beamWeapons = ship.weapons.beamWeapons.map((state) => {
-    const beamPower = state.firing ? state.demand * share * beamEfficiency(state.weapon) : 0;
-    return { ...state, beamPower, firing: beamPower > 0 };
+    if (!firesShots(state.weapon)) {
+      const beamPower = state.firing ? state.demand * share * beamEfficiency(state.weapon) : 0;
+      emitted += beamPower;
+      useful += beamPower;
+      return { ...state, beamPower, firing: beamPower > 0 };
+    }
+    const capacity = shotCapacity(ship, state);
+    const kept = Math.min(state.charge, capacity);
+    lost += state.charge - kept;
+    const storing = Math.min(
+      state.demand * share * beamEfficiency(state.weapon),
+      (capacity - kept) / dt,
+    );
+    stored += storing * dt;
+    useful += storing;
+    let charge = kept + storing * dt;
+    let beamPower = 0;
+    if (state.loosing) {
+      const facing = ship.rolling ? ROLL_FIRING_SHARE : 1;
+      beamPower = Math.min(charge / dt, shotPower(state.weapon) * facing);
+      charge -= beamPower * dt;
+      emitted += beamPower;
+    }
+    // A shot is spent once what is left would not last a thousandth of a step.
+    const loosing = state.loosing && charge > 1e-3 * shotPower(state.weapon) * dt;
+    return {
+      ...state,
+      charge: state.loosing && !loosing ? 0 : charge,
+      loosing,
+      beamPower,
+      firing: beamPower > 0,
+    };
   });
   ship.weapons = { ...ship.weapons, beamWeapons };
+  return { emitted, useful, stored, lost };
 };
 
 /** The share of what the weapons asked for that they were given this step. */

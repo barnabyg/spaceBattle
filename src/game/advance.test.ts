@@ -7,11 +7,14 @@ import {
   testDesign,
   testSetup,
   testSides,
+  withSection,
 } from '../sim/testing';
+import { SHOT_BURN_TIME, SHOT_CHARGE_TIME } from '../sim/beams';
 import { vec3 } from '../sim/vector';
 import { designReach } from '../sim/weapons';
 import {
   ADVANCE_DURATION,
+  advanceTest,
   ownReach,
   passAhead,
   separationOf,
@@ -299,5 +302,50 @@ describe('slowing into a closest pass', () => {
     runUntilPaused(through);
     expect(through.advanceReached).toEqual({ type: 'closest-pass' });
     expect(through.slowdownPass).toBeNull();
+  });
+});
+
+describe('advancing until a shot is ready', () => {
+  const thick = withSection(testDesign(), 'forward', {
+    armour: { type: 'ablative', thickness: 1 },
+  });
+
+  it('refuses with a shot already ready, or with no weapon that fires shots', () => {
+    const armed = createBattle(duelSetup(armedTestDesign(), thick, 30_000e3));
+    expect(advanceTest({ type: 'shot-ready' }, armed.observe('blue'))).toBe(
+      'A shot is already ready',
+    );
+    expect(advanceTest({ type: 'shot-ready' }, armed.observe('red'))).toBe(
+      'No working laser or neutral particle beam',
+    );
+  });
+
+  it('runs until the next shot is charged', () => {
+    const battle = createBattle(duelSetup(armedTestDesign(), thick, 30_000e3));
+    battle.giveOrder('blue', {
+      type: 'weapons',
+      target: 'red',
+      mode: 'fire-freely',
+      holdShots: true,
+    });
+    battle.giveOrder('blue', {
+      type: 'weapons',
+      target: 'red',
+      mode: 'fire-freely',
+      holdShots: false,
+    });
+    battle.advance(SHOT_BURN_TIME + 1);
+    battle.giveOrder('blue', {
+      type: 'weapons',
+      target: 'red',
+      mode: 'fire-freely',
+      holdShots: true,
+    });
+    const reached = advanceTest({ type: 'shot-ready' }, battle.observe('blue'));
+    if (typeof reached === 'string') throw new Error(reached);
+    battle.advance(SHOT_CHARGE_TIME - 60);
+    expect(reached(battle.observe('blue'), [])).toBe(false);
+    battle.advance(120);
+    expect(reached(battle.observe('blue'), [])).toBe(true);
   });
 });

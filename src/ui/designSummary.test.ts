@@ -11,7 +11,9 @@ describe('design summary', () => {
     expect(lance.get('Hull size')).toBe('Frigate');
     expect(lance.get('Mass')).toMatch(/^[\d,.]+ t$/);
     expect(lance.get('Delta-v')).toMatch(/^[\d,.]+ km\/s$/);
-    expect(lance.get('Lasers')).toMatch(/^1 · 500 MW beam · reach [\d,]+ km$/);
+    expect(lance.get('Lasers')).toMatch(
+      /^1 · 1,800 GJ shot · 1 h 0 min to charge · reach [\d,]+ km$/,
+    );
     expect(lance.get('Forward armour')).toBe('50 mm ablative');
   });
 
@@ -21,7 +23,7 @@ describe('design summary', () => {
     const charged = summaryOf('torch').get('Charged particle beams');
     const neutral = summaryOf('needle').get('Neutral particle beams');
     expect(charged).toMatch(/^1 · 800 MW beam · reach [\d,]+ km$/);
-    expect(neutral).toMatch(/^1 · 300 MW beam · reach [\d,]+ km$/);
+    expect(neutral).toMatch(/^1 · 1,080 GJ shot · 1 h 0 min to charge · reach [\d,]+ km$/);
     const reach = (text: string | undefined) => numberOf(text?.split('reach')[1]);
     expect(reach(neutral)).toBeGreaterThan(5 * reach(charged));
   });

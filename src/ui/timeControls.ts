@@ -1,7 +1,7 @@
 import { ADVANCE_DURATION, type AdvanceCondition } from '../game/advance';
 import type { BattleRunner } from '../game/battleRunner';
 import type { BattleEvent, SideId, SideSetup } from '../sim/battle';
-import { involves } from '../sim/events';
+import { involves, type BeamKind } from '../sim/events';
 import { COMPONENT_TEXT, SECTION_TEXT } from './damagePanel';
 import { el } from './el';
 import { formatBattleTime, formatDuration, formatKm } from './format';
@@ -9,16 +9,27 @@ import { formatBattleTime, formatDuration, formatKm } from './format';
 /** How many time compressions have a number key: 1 to 5. */
 const NUMBERED = 5;
 
+const BEAM_TEXT: Readonly<Record<BeamKind, string>> = {
+  laser: 'laser',
+  'charged-particle': 'charged particle beam',
+  'neutral-particle': 'neutral particle beam',
+};
+
 /** The cause of an automatic slowdown, naming the affected ship and part where relevant. */
 const slowdownReason = (
   event: BattleEvent,
   sides: readonly SideSetup[],
   viewer: SideId,
 ): string => {
+  const name = (id: string) => sides.find((side) => side.id === id)?.name ?? id;
+  // Watching a battle between computer captains, the other side's shot slows it too.
+  if (event.type === 'shot')
+    return `${name(event.attacker)}: ${BEAM_TEXT[event.attack]} shot fired`;
   // Damage to enemy internals is absent from this captain's observation.
   if (!involves(event, viewer)) return 'Enemy combat damage (details unavailable)';
-  const name = (id: string) => sides.find((side) => side.id === id)?.name ?? id;
   switch (event.type) {
+    case 'hit':
+      return `${name(event.target)}: ${BEAM_TEXT[event.attack]} shot landing (${SECTION_TEXT[event.section].toLowerCase()})`;
     case 'detonation':
       return `Nuclear detonation near ${name(event.target)}`;
     case 'magazine-explosion':
@@ -53,6 +64,7 @@ const ADVANCE_CHOICES = [
   ['separation', 'Separation (km)'],
   ['closest-pass', 'Closest pass'],
   ['launch', 'Next missile launch'],
+  ['shot-ready', 'Our next shot ready'],
   ['duration', '10 minutes'],
 ] as const;
 type AdvanceChoice = (typeof ADVANCE_CHOICES)[number][0];
@@ -70,6 +82,8 @@ const reachedText = (condition: AdvanceCondition): string => {
       return 'Paused at closest pass';
     case 'launch':
       return 'Paused: missile launched';
+    case 'shot-ready':
+      return 'Paused: a shot is ready';
     case 'duration':
       return 'Paused after 10 minutes';
   }
@@ -88,6 +102,8 @@ const advancingText = (condition: AdvanceCondition): string => {
       return 'Advancing to closest pass…';
     case 'launch':
       return 'Advancing until a missile is launched…';
+    case 'shot-ready':
+      return 'Advancing until our next shot is ready…';
     case 'duration':
       return 'Advancing 10 minutes…';
   }
@@ -143,6 +159,8 @@ const createAdvanceControl = (runner: BattleRunner, viewer: SideId) => {
         return { type: 'closest-pass' };
       case 'launch':
         return { type: 'launch' };
+      case 'shot-ready':
+        return { type: 'shot-ready' };
       case 'duration':
         return { type: 'duration', seconds: ADVANCE_DURATION };
     }

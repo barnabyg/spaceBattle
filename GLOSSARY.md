@@ -160,13 +160,17 @@ What the game's own designs carry for their hull size: a frigate one ranged and 
 _Avoid_: Loadout, weapon fit
 
 **Laser**:
-A weapon powered by the ship that fires a continuous beam of light; its light travels at light speed and its beam spreads with distance, so it weakens with range until armour can shed it by glowing.
+A weapon powered by the ship that fires light in shots; its light travels at light speed and its beam spreads with distance, so a shot weakens with range.
+
+**Shot**:
+What a laser or a neutral particle beam fires: the energy it has charged from the ship's power over about an hour, let go in ten seconds. A shot lands spread wide, so most of one fired from far off misses the target or is shed by its armour; a captain may hold a charged shot for a closer range.
+_Avoid_: Burst (point defence fires bursts), pulse, salvo (missiles come in salvos)
 
 **Charged particle beam**:
-A weapon firing a beam of charged particles at near light speed; it does heavy damage but spreads quickly, so it is short-ranged, and magnetic shields can bend it away.
+A weapon firing a steady beam of charged particles at near light speed; it does heavy damage but spreads quickly, so it is short-ranged, and magnetic shields can bend it away.
 
 **Neutral particle beam**:
-A weapon firing a beam of uncharged particles; it stays tight over long range and ignores magnetic shields, but delivers less damage for the power it uses.
+A weapon firing uncharged particles in shots; its beam stays tight over long range and ignores magnetic shields, but it puts less of the power it uses into a shot.
 
 **Kinetic gun**:
 A weapon that fires solid slugs accelerated electromagnetically; it needs power and ammunition, and its slugs are slow enough to dodge at long range.

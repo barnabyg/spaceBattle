@@ -108,10 +108,16 @@ export interface AimPoint {
 
 /**
  * Choose the contact the weapons aim at (a side, or null for none) and whether they fire at it.
- * Firing freely, each laser charges and fires finite bursts while the target is within its
- * effective range, drawing power under the 'weapons' priority. Holding fire interrupts a burst
- * and retains the bounded charge. Every ship starts with no target, holding fire and empty
- * laser buffers. Particle beams fire continuously.
+ * Firing freely, each charged particle beam fires a steady beam while the target is within its
+ * effective range, drawing power under the 'weapons' priority.
+ *
+ * Lasers and neutral particle beams fire shots instead. Each charges its shot under the 'weapons'
+ * priority whenever it has room, whatever the fire mode, taking `SHOT_CHARGE_TIME` at full
+ * supply. Firing freely, it looses a full shot at the target within its effective range, over
+ * `SHOT_BURN_TIME`, unless `holdShots` keeps it charged for a better moment. Holding fire, or
+ * losing the target or the range, interrupts a shot, which keeps what charge it has left;
+ * holding shots does not interrupt one already begun. Every ship starts with no target, holding
+ * fire, its shots charged and not held.
  *
  * The weapons aim at the whole ship, its centre of mass, unless `aim` names a part of it: a
  * section once the sensors make it out, then a mount (see `ContactObservation`). Aiming at a part
@@ -129,6 +135,11 @@ export interface WeaponsOrder {
    * Left out, the ship keeps its present choice.
    */
   readonly longRangeSlugs?: boolean;
+  /**
+   * Whether the lasers and neutral particle beams hold their shots once charged, rather than
+   * loose them as soon as they can. Left out, the ship keeps its present choice.
+   */
+  readonly holdShots?: boolean;
 }
 
 /**

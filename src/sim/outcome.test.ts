@@ -8,11 +8,13 @@ import {
   armouredAllOver,
   duelSetup,
   FACING_BLUE,
+  TEST_CHARGED_BEAM,
   TEST_LASER,
   TEST_SENSOR,
   testDesign,
   testSetup,
   testSides,
+  withForwardWeapon,
   withSection,
 } from './testing';
 import { vec3 } from './vector';
@@ -187,12 +189,20 @@ describe('battle outcomes', () => {
   });
 });
 
-/** A laser with a quarter of the test laser's mirror, so it reaches a quarter as far. */
-const SHORT_LASER: LaserDesign = { ...TEST_LASER, aperture: 1 };
+/**
+ * A ship with a charged particle beam, whose steady beam wears a drive down where a laser's shot
+ * would wreck the whole section at once.
+ */
+const steadyArmedDesign = (): Design => withForwardWeapon(TEST_CHARGED_BEAM);
+/** A laser with a sixteenth of the test laser's mirror, so it reaches a sixteenth as far. */
+const SHORT_LASER: LaserDesign = { ...TEST_LASER, aperture: 0.25 };
 const shortArmedDesign = (): Design =>
   withSection(testDesign(), 'forward', { mounts: [SHORT_LASER] });
-/** Between the short laser's reach and the test laser's: blue reaches red, red cannot answer. */
-const OUTRANGED = (effectiveRange(SHORT_LASER) + effectiveRange(TEST_LASER)) / 2;
+/**
+ * Between the short laser's reach and the charged particle beam's: blue reaches red, red cannot
+ * answer.
+ */
+const OUTRANGED = (effectiveRange(SHORT_LASER) + effectiveRange(TEST_CHARGED_BEAM)) / 2;
 
 /** Steps until red's drive is lost, failing if it has not been within an hour. */
 const untilRedAdrift = (battle: Battle): BattleEvent[] => {
@@ -212,10 +222,10 @@ describe('a ship with no working drive', () => {
     const sensorForward = withSection(
       withSection(testDesign(), 'engine', { mounts: [] }),
       'forward',
-      { mounts: [TEST_LASER, TEST_SENSOR] },
+      { mounts: [TEST_CHARGED_BEAM, TEST_SENSOR] },
     );
     const battle = createBattle(
-      duelSetup(armouredAllOver(armedTestDesign()), sensorForward, 20_000 * KM, IDENTITY),
+      duelSetup(armouredAllOver(steadyArmedDesign()), sensorForward, 5_000 * KM, IDENTITY),
     );
     fireAtRed(battle);
     battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'fire-freely' });
@@ -254,7 +264,7 @@ describe('a ship with no working drive', () => {
 
   it('is disabled at once when an enemy that outranges it is out of its reach', () => {
     const battle = createBattle(
-      duelSetup(armedTestDesign(), shortArmedDesign(), OUTRANGED, IDENTITY),
+      duelSetup(steadyArmedDesign(), shortArmedDesign(), OUTRANGED, IDENTITY),
     );
     fireAtRed(battle);
     const events = fightToTheEnd(battle);
@@ -269,7 +279,7 @@ describe('a ship with no working drive', () => {
   });
 
   it('fights on while it drifts towards an enemy out of its reach', () => {
-    const setup = duelSetup(armedTestDesign(), shortArmedDesign(), OUTRANGED, IDENTITY);
+    const setup = duelSetup(steadyArmedDesign(), shortArmedDesign(), OUTRANGED, IDENTITY);
     const [blueStart, redStart] = setup.scenario.starts;
     if (!blueStart || !redStart) throw new Error('No starts');
     const battle = createBattle({
@@ -287,8 +297,8 @@ describe('a ship with no working drive', () => {
 
 describe('drive units', () => {
   it('lose a share of the thrust each, leaving the ship under way until every one is wrecked', () => {
-    // Red faces away from blue, so blue's beam burns into its engine section.
-    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 20_000 * KM, IDENTITY));
+    // Red faces away from blue, so blue's steady beam burns into its engine section.
+    const battle = createBattle(duelSetup(steadyArmedDesign(), testDesign(), 5_000 * KM, IDENTITY));
     fireAtRed(battle);
     let lost: BattleEvent[] = [];
     while (lost.length === 0) {

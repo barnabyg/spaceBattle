@@ -1,12 +1,19 @@
 import { componentSlots } from './components';
-import { effectiveRange } from './beams';
+import { effectiveRange, firesShots } from './beams';
 import { missileRole, type SectionKind } from './design';
 import { firingSolution, slugReach, shotEnergy, type Motion } from './kinetic';
 import { TIME_STEP } from './time';
 import { temperatureOf, type ShipState } from './ship';
 import { thermalLimit } from './heat';
 import { distance } from './vector';
-import { designMissiles, missilesLeft, slugsLeft, weaponFireBlocker } from './weapons';
+import {
+  designMissiles,
+  missilesLeft,
+  shotCapacity,
+  shotReady,
+  slugsLeft,
+  weaponFireBlocker,
+} from './weapons';
 import { missileReach } from './missile';
 import { pointDefenceRange } from './pointDefence';
 
@@ -26,8 +33,20 @@ export interface WeaponReadiness {
   readonly rangeKind: 'effective' | 'estimate' | 'defensive';
   readonly missile?: string;
   readonly inRange: boolean | null;
-  /** Power/firing describe the last step; awaiting-step makes no readiness guarantee. */
+  /**
+   * For a laser or a neutral particle beam, how much of what its shot can hold it has charged
+   * (0–1); left out for other weapons.
+   */
+  readonly charge?: number;
+  /**
+   * Power/firing describe the last step; awaiting-step makes no readiness guarantee. A laser or a
+   * neutral particle beam is 'charging-shot' until its shot is full, whatever its orders, or
+   * 'no-power' or 'heat-limited' while those hold its charging back; then what keeps it from
+   * loosing the shot, 'holding-shot' when only the order to hold shots does.
+   */
   readonly status:
+    | 'charging-shot'
+    | 'holding-shot'
     | 'lost'
     | 'no-target'
     | 'hold-fire'
@@ -64,6 +83,30 @@ export const observeWeaponReadiness = (
     ...ship.weapons.beamWeapons.map((state): WeaponReadiness => {
       const reach = effectiveRange(state.weapon);
       const available = status(state.slot, reach);
+      if (firesShots(state.weapon)) {
+        const capacity = shotCapacity(ship, state);
+        const blocked = weaponFireBlocker(ship, state.slot, range, reach);
+        return {
+          ...place(state.slot),
+          kind: state.weapon.type,
+          rangeKind: 'effective',
+          range: reach,
+          inRange: range === null ? null : range <= reach,
+          charge: capacity > 0 ? Math.min(1, state.charge / capacity) : 0,
+          status:
+            blocked === 'lost'
+              ? 'lost'
+              : state.beamPower > 0
+                ? 'firing'
+                : !shotReady(ship, state)
+                  ? !powered(state.demand)
+                    ? 'no-power'
+                    : thermalLimit(temperatureOf(ship)) < 1
+                      ? 'heat-limited'
+                      : 'charging-shot'
+                  : (blocked ?? (ship.weapons.holdShots ? 'holding-shot' : 'awaiting-step')),
+        };
+      }
       return {
         ...place(state.slot),
         kind: state.weapon.type,

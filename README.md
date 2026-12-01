@@ -163,23 +163,44 @@ To check, launch using the manual withdrawal command below, pause a free battle,
 to first and **Capacitors** to second, then order a burn and resume. Priorities stay selected;
 the drive's bar and power figures update as the battle advances.
 
-With **Fire freely** and a target in range, lasers fire a continuous beam at their listed beam
-power, drawing their electrical input for as long as they fire; low power, heat and damage limit
-output, and **Hold fire**, no target or leaving range stop it on the next step. Particle beams fire
-continuously too.
+Lasers and neutral particle beams fire **shots**. Each charges a shot from the ship's power under
+the **Weapons** priority, whatever its orders, taking an hour at full supply; low power, heat and
+damage slow it, and its losses heat the ship as it charges. Ships arrive with their shots charged.
+With **Fire freely** and a target in range, a charged weapon fires its whole shot over ten
+seconds, at 360 times the power it charges with: a 500 MW laser's shot is 1,800 GJ. **Hold shots**
+in the **Weapons** tab keeps charged shots back for a better moment without stopping the other
+weapons; it does not interrupt a shot already begun. **Hold fire**, no target or leaving range do
+interrupt one, which keeps what charge it has left and must fill again before it fires. The tab
+shows each weapon's charge and when the next shot will be ready, **Advance until** offers **Our
+next shot ready**, and time compression drops to 1× when your ship fires a shot or an enemy shot
+starts landing on it. Charged particle beams fire a steady beam for as long as they fire freely
+with a target in range.
+
+A shot lands spread over twenty times the area of the tightest spot the weapon could focus to, and
+never over a spot narrower than 20 m in radius, so much of it misses a ship or is spread across
+it: the hit is a small part of the energy fired. At the edge of a 500 MW laser's reach a shot
+lands at 18 MW/m² and burns about 3 mm off ablative armour. It lands harder the closer the target
+until, at about a third of its reach, its spot is at its narrowest: from there in it lands at
+about 140 MW/m² and burns about 2.6 cm off, the most a shot does, and a frigate's nose catches
+about a tenth of it. The **Weapons** tab shows this **full strength** range. A shot is therefore
+worth holding while the enemy closes to that range, unless the wait would cost a shot. Medium and
+high computer captains reckon how many more shots they could charge before the ships pass, and
+hold one for full strength only if that leaves them no fewer; low ones fire each as soon as it is
+charged. See the [charged shots notes](docs/research/charged-shots.md).
 
 Armour sheds a beam by glowing. Struck armour heats until it radiates away what lands on it, up to
 its glow temperature: about 3,000 K for ablative armour, which sheds up to 4.1 MW/m², and 1,700 K
-for heavy armour, which sheds only 0.38 MW/m². A laser below that only heats the struck section,
+for heavy armour, which sheds only 0.38 MW/m². A beam below that only heats the struck section,
 which glows and cools again over about 20 seconds once the beam is off, and a quarter of what it
 sheds soaks into the ship's heat for its radiators; mounts, outside the armour, still take the whole
-beam. Above it, only the excess burns the armour away. A beam lands at about 1 MW/m² at the edge
-of its reach and four times that at half reach, so against ablative armour it only heats the ship
-and strips its mounts from beyond about half its reach, and burns through closer in. Particle beams
-heat armour through its depth, but it still sheds them by radiating from its surface. Computer
-captains that cannot outrange the enemy close to 0.3 of their reach to burn through, or make
-firing passes (see the paragraphs on computer captains below). See the
-[armour glow notes](docs/research/armour-glow.md).
+beam. Above it, only the excess burns the armour away. A charged particle beam lands at about
+1 MW/m² at the edge of its reach and four times that at half reach, so against ablative armour it
+only heats the ship and strips its mounts from beyond about half its reach, and burns through
+closer in. A shot lands far above either limit anywhere in its weapon's reach, so armour sheds
+only a small part of one. Particle beams heat armour through its depth, but it still sheds them by
+radiating from its surface. Computer captains that cannot outrange the enemy close to 0.3 of
+their reach to burn through, or make firing passes (see the paragraphs on computer captains
+below). See the [armour glow notes](docs/research/armour-glow.md).
 
 In the instrument view, struck armour glows where the beam last landed, in a black body's colours:
 a dull red at about 700 K, through orange, to white-hot at its 3,000 K limit. It builds while the beam
@@ -188,8 +209,8 @@ and stays distinct from weapon discharges, which glow in their beams' cool blues
 the same way at each section the sensors make out; before they make out any, its hottest spot shows
 as a glow over the whole ship, as a hot spot shows to any sensor. To check, start a free battle as
 Bastion against a computer Lance in **Head-on**, target the enemy, select **Fire freely** and
-advance until the enemy is within your reach: the Lance should glow orange where your laser lands,
-and keep glowing, fading, for a while after **Hold fire**.
+advance until the enemy is within your reach: the Lance should glow white-hot where your lasers'
+shots land, and keep glowing, fading, for a while after they are spent.
 
 Ships visibly come apart. When a beam breaks through a section's armour, a puff of gas vents from
 the breach and a few pieces of debris fly off. A wrecked mount throws debris, and a deployed radiator
@@ -206,12 +227,13 @@ share of each turn the beam spot covers, about its width over the section's 48 m
 80 m (cruiser) girth, so the armour wears and glows that much less. It helps most close in, where
 the spot is a few metres across, and not at all once the spot is as wide as the ship. Rolling keeps
 the nose, the drive and any manoeuvre as they are, but the ship's own beam weapons fire at half
-power, their mounts facing the target only part of each turn. It is refused while the thrusters are
+power, their mounts facing the target only part of each turn; a shot then takes twice as long to
+leave. It is refused while the thrusters are
 wrecked. Medium and high computer captains roll under beam fire they cannot yet answer, and stop
 once within their own reach. To check it, start a free battle as Torch against a computer Lance,
-order **Close** and select **Roll** once the Lance's laser starts landing: in test mode the **Enemy**
-tab's view of your ship, or your **Damage** tab, should show the forward armour wearing far more
-slowly than without rolling.
+order **Close**, and from inside about 30,000 km select **Roll** before the Lance's next shot
+lands: in test mode the **Enemy** tab's view of your ship, or your **Damage** tab, should show the
+shot taking far less of the forward armour than one taken without rolling.
 
 A slug or kinetic missile that gets past the armour wrecks what it hits by shock. Its energy
 arrives in microseconds and tears machinery apart without melting it, so 100 kJ per kilogram
@@ -241,11 +263,16 @@ down to the first arrival, and the hits and misses should add up as the slugs ar
 
 To check manually, run `npm.cmd ci; if ($LASTEXITCODE -eq 0) { npm.cmd run dev }` from
 `C:/docs/git/spaceBattle` in PowerShell 7. Switch on **Test mode**, then start a free battle with
-Blue's Bastion as the player and Red's Lance as the computer in **Head-on**. Target the enemy,
-select **Fire freely** and raise time compression. Once your long-range laser is in range it should
-show **Firing in last step** continuously, and the **Enemy** tab should show the Lance's armour
-unworn while the **Test log** records your hits. As the Lance closes inside about 80,000 km, its
-forward armour should start wearing away.
+Blue's Bastion as the player and Red's Lance as the computer in **Head-on**. In the **Weapons**
+tab both lasers should read **Shot ready**. Target the enemy, select **Fire freely** and
+**Hold shots**, then use **Advance until** with **Enemy in our reach**: the lasers should read
+**Shot held by order · Shot ready**. Release **Hold shots** and resume: both lasers
+should show **Firing in last step** for ten seconds, the battle story should say "Our laser fires
+its shot: 1,800 GJ from 165,… km", and the **Test log** should record the hits at about
+18 MW/m². The lasers should then read **Charging shot · 0% charged**, counting up, with **next
+ready in** about an hour. In the **Enemy** tab the Lance's forward armour should have lost a few
+millimetres; a shot fired once it is inside the **full strength** range the tab shows, about
+59,000 km, should take most of it.
 
 Radiators take five simulated seconds to deploy (five seconds at 1×). Their status shows the
 remaining time and the instrument view animates the panels extending. Cooling and exposure
@@ -301,7 +328,11 @@ withdraw. Unless outranged, they slow before either ship can fire to a speed fro
 turn back before leaving the longer reach, rather than coast far out of the fight and spend hours
 coming back. A high captain makes passes whenever it must close, rather than brake with its engine
 section towards the enemy. A captain that outranges its enemy holds just inside its own reach,
-where its beams strip mounts and heat the enemy, and backs away from a pass rather than meet it.
+where its shots do little, and backs away from a pass rather than meet it; with half an hour of
+no fire either way between shots, it then closes in for good. A captain on an attack run does not
+turn back for worn armour or a failing sensor or drive when every laser and neutral particle beam
+the enemy is known to have has just fired, no charged particle beam bars the way, and it will be
+within its own reach before any of them is charged again.
 
 A medium captain that must close and carries a close-in weapon beside a ranged one (a charged
 particle beam, or a kinetic gun with slugs left) makes firing passes too, to carry it through its
@@ -335,7 +366,7 @@ trying to keep its distance, and a ship can still be disabled during withdrawal.
 Standard frigate lasers reach about 92,000–103,000 km. Needle's neutral particle
 beam reaches about 116,000 km. The shipyard's 500 MW long-range laser reaches
 about 165,000 km, needs a cruiser or battleship hull, and takes more power to
-charge than the standard 500 MW laser. See the
+charge its shot than the standard 500 MW laser. See the
 [range-balance evaluation](docs/research/range-balance.md) for matchup results and
 manual checks.
 
@@ -439,8 +470,9 @@ Ship models in the shipyard and instrument view share a faceted prow, armour hou
 To check time compression manually, run `npm.cmd ci; if ($LASTEXITCODE -eq 0) { npm.cmd run dev }`
 from `C:/docs/git/spaceBattle` in PowerShell 7. Start a free battle as **Bastion** against a
 computer **Lance**, target the enemy, select **Fire freely** and **Close**, and choose 1000×.
-Your long-range lasers should damage the enemy before it can reply without dropping time
-compression; the **Incoming hits** schematic and battle log still report the hits. When the
+Time compression should drop to 1× as your long-range lasers fire their shots, showing
+“Slowed to 1×” naming the shot; raise it again and the shots landing on the enemy should not
+drop it, though the battle log still reports the hits. When the
 enemy's fire damages your own ship, time compression should drop to 1× and show
 “Slowed to 1×” naming your ship and the affected part. Choosing a speed should clear that
 message. Against a computer **Quiver**, its first missile launch at you should drop to 1×,

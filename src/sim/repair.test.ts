@@ -96,7 +96,8 @@ describe('damage control', () => {
     const battle = battleWith(design, damaged(design, { capacitor: 0.3 }), armedTestDesign());
     battle.giveOrder('blue', { type: 'repair', target: addressOf(design, 'capacitor') });
     battle.giveOrder('red', { type: 'weapons', target: 'blue', mode: 'fire-freely' });
-    battle.advance(60);
+    // Part of the way through the shot red's laser arrived with.
+    battle.advance(5);
     expect(own(battle).repair?.state).toBe('paused');
     const held = integrityOf(own(battle), 'capacitor');
     expect(held).toBeLessThan(0.31);

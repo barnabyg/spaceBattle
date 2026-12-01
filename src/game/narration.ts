@@ -6,6 +6,7 @@ import type {
   SideSetup,
 } from '../sim/battle';
 import type { ComponentType, SectionKind } from '../sim/design';
+import type { BeamKind } from '../sim/events';
 import { targetsMissile } from '../sim/missile';
 import { dot, length, sub } from '../sim/vector';
 import { knownEnemyReach, ownReach, separationOf } from './advance';
@@ -68,6 +69,18 @@ const duration = (seconds: number) => {
   return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min ${whole % 60} s`;
 };
 
+const BEAM: Readonly<Record<BeamKind, string>> = {
+  laser: 'laser',
+  'charged-particle': 'charged particle beam',
+  'neutral-particle': 'neutral particle beam',
+};
+
+/** A shot's beam landing again within this long of the last is the same shot, s. */
+const SHOT_TOLD_ONCE = 60;
+
+/** GJ, to the nearest whole one, grouped. */
+const gigajoules = (joules: number) => `${Math.round(joules / 1e9).toLocaleString('en-GB')} GJ`;
+
 /** km, to the nearest whole one, grouped. */
 const km = (metres: number) => `${Math.round(metres / 1_000).toLocaleString('en-GB')} km`;
 
@@ -84,6 +97,10 @@ export const createNarrator = (viewer: SideId, sides: readonly SideSetup[]) => {
   let inOwnReach: boolean | null = null;
   let inEnemyReach: boolean | null = null;
   let slugsFlying = false;
+  /** When an enemy shot of each kind was last seen landing on us, s. */
+  const shotLanded = new Map<BeamKind, number>();
+  /** Whether each of our lasers' and particle beams' shots was ready at the last update. */
+  const ready = new Map<number, boolean>();
   /** Each kind of ammunition's level as last told, by name; empty until the first update. */
   const ammunition = new Map<string, AmmunitionStock['level']>();
   const name = (id: string) => sides.find((side) => side.id === id)?.name ?? id;
@@ -175,13 +192,65 @@ export const createNarrator = (viewer: SideId, sides: readonly SideSetup[]) => {
         return event.side === viewer
           ? at('We shot down an enemy missile.', 'own', false)
           : at('The enemy shot down one of our missiles.', 'enemy', false);
+      case 'shot':
+        return event.attacker === viewer
+          ? at(
+              `Our ${BEAM[event.attack]} fires its shot: ${gigajoules(event.energy)} from ${km(event.range)}.`,
+              'enemy',
+              true,
+            )
+          : null;
       case 'launch':
       case 'hit':
       case 'impact':
       case 'miss':
-        // Launches are told together below; hits and misses are too many to tell.
+        // Launches and shots landing are told below; other hits and misses are too many to tell.
         return null;
     }
+  };
+
+  /**
+   * An enemy shot landing on us, told once for each shot: its beam moving from one part of the
+   * ship to another within `SHOT_TOLD_ONCE` is the same shot.
+   */
+  const shotsLanding = (events: readonly BattleEvent[]): NarrationLine[] =>
+    events.flatMap((event): NarrationLine[] => {
+      if (event.type !== 'hit' || event.target !== viewer) return [];
+      if (event.attack === 'charged-particle') return [];
+      const last = shotLanded.get(event.attack) ?? -Infinity;
+      shotLanded.set(event.attack, event.time);
+      if (event.time - last < SHOT_TOLD_ONCE) return [];
+      return [
+        {
+          time: event.time,
+          text: `Enemy ${BEAM[event.attack]} shot landing on our ${SECTION[event.section]} section!`,
+          about: 'own',
+          major: true,
+        },
+      ];
+    });
+
+  /** Each of our shots coming ready: it needs the captain while shots are held. */
+  const shotsReady = (observation: SideObservation): NarrationLine[] => {
+    const { lasers, particleBeams, holdShots } = observation.ownShip.weapons;
+    const weapons = [
+      ...lasers.map((laser) => ({ ...laser, kind: 'laser' as const })),
+      ...particleBeams,
+    ];
+    const lines: NarrationLine[] = [];
+    weapons.forEach((weapon, i) => {
+      if (!weapon.shot) return;
+      const was = ready.get(i);
+      ready.set(i, weapon.shot.ready);
+      if (was !== false || !weapon.shot.ready) return;
+      lines.push({
+        time: observation.time,
+        text: `Our ${BEAM[weapon.kind]}’s shot is ready${holdShots ? ': held for our order' : ''}.`,
+        about: 'own',
+        major: holdShots,
+      });
+    });
+    return lines;
   };
 
   /** The salvos launched in this update: ours, and the enemy's at us with when they strike. */
@@ -320,7 +389,9 @@ export const createNarrator = (viewer: SideId, sides: readonly SideSetup[]) => {
       const lines = [
         ...stocks(observation),
         ...told,
+        ...shotsLanding(events),
         ...launches(events, observation),
+        ...shotsReady(observation),
         ...volleys(observation),
         ...reaches(observation),
       ];

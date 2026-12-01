@@ -159,16 +159,18 @@ describe('coolant shields', () => {
     const bare = attack(TEST_LASER, target());
     const shielded = attack(TEST_LASER, target([TEST_COOLANT_SHIELD]));
     const { capacity } = TEST_COOLANT_SHIELD;
-    // The whole beam lands on the nose; the coolant carries off its capacity of it.
+    // Of the shot's power that lands on the nose, the coolant carries off its capacity: a small
+    // share of a shot, which leaves at hundreds of times the power the laser charges with.
     const hit = firstHit(shielded.hits);
-    expect(hit.power).toBeCloseTo(TEST_LASER.beamPower, -3);
+    const landed = firstHit(bare.hits).power;
+    expect(landed).toBeGreaterThan(10 * capacity);
+    expect(hit.power).toBeCloseTo(landed, -3);
     expect(hit.absorbed).toBeCloseTo(capacity, -3);
     expect(hit.deflected).toBe(0);
     // Only what is left beyond what the glowing armour sheds burns it away.
     const intensity = firstHit(bare.hits).intensity;
     const limit = radiativeLimit(NOSE_ARMOUR.type);
-    const shieldedIntensity =
-      (intensity * (TEST_LASER.beamPower - capacity)) / TEST_LASER.beamPower;
+    const shieldedIntensity = (intensity * (landed - capacity)) / landed;
     expect(shielded.worn / bare.worn).toBeCloseTo(
       (shieldedIntensity - limit) / (intensity - limit),
       3,
@@ -179,7 +181,7 @@ describe('coolant shields', () => {
     // The ship's heat rises by what the coolant carried in, and the books still balance.
     const ledger = shielded.red.energyLedger;
     expect(ledger.heatAbsorbed).toBeCloseTo(
-      capacity * (bare.red.energyLedger.hitEnergy / TEST_LASER.beamPower),
+      capacity * (bare.red.energyLedger.hitEnergy / landed),
       -3,
     );
     expect(ledger.heatAbsorbed + ledger.hitEnergy).toBeCloseTo(bare.red.energyLedger.hitEnergy, -3);

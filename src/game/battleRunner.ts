@@ -21,7 +21,8 @@ export type TimeCompression = (typeof TEST_TIME_COMPRESSIONS)[number];
  * Whether an event needs a watched side's captain, so time compression drops back to real time
  * for them to respond. Watched sides are the player's, or every side when the computer commands
  * them all. Damage a watched side does to an enemy does not: the hit indicator and battle log
- * report it while the battle runs on. A missile launched at a watched ship does, but only when it
+ * report it while the battle runs on. A shot does, loosed by a watched ship or landing on one: it
+ * is over in seconds and comes about once an hour. A missile launched at a watched ship does, but only when it
  * opens a new threat, not for each further launch while enemy missiles already fly at that ship.
  * `launched` lists the ids of the missiles launched in the same step.
  */
@@ -32,7 +33,11 @@ const needsCaptain = (
   launched: ReadonlySet<number>,
 ): boolean => {
   switch (event.type) {
+    case 'shot':
+      return watched.has(event.attacker);
     case 'hit':
+      // A shot landing on a watched ship comes a few times a battle; a steady beam does not stop.
+      return event.attack !== 'charged-particle' && watched.has(event.target);
     case 'impact':
     case 'intercept':
     case 'miss':

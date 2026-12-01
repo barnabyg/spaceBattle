@@ -5,11 +5,13 @@ import { IDENTITY } from '../sim/quaternion';
 import {
   antiMissileTestDesign,
   armedTestDesign,
+  armouredAllOver,
   defendedTestDesign,
   duelSetup,
   launchingTestDesign,
   roundsMagazine,
   TEST_ANTI_MISSILE_MISSILE,
+  TEST_CHARGED_BEAM,
   TEST_KINETIC_GUN,
   TEST_POINT_DEFENCE,
   testMagazine,
@@ -18,6 +20,7 @@ import {
   testDesign,
   testSetup,
   testSides,
+  withForwardWeapon,
 } from '../sim/testing';
 import {
   createBattleRunner,
@@ -27,6 +30,12 @@ import {
 } from './battleRunner';
 
 const runner = () => createBattleRunner(createBattle(testSetup()));
+
+/** A setup with both sides left to idle players, so no computer captain gives orders. */
+const idle = (setup: BattleSetup): BattleSetup => ({
+  ...setup,
+  sides: setup.sides.map((side) => ({ ...side, commander: 'player' })),
+});
 
 /** Blue is the player's side in `testSetup`; red is the computer's. */
 const majorEvents: readonly BattleEvent[] = [
@@ -247,8 +256,10 @@ describe('battle runner', () => {
     expect(r.battle.time).toBeCloseTo(1, 1);
   });
 
-  it('keeps time compression during continuous laser fire', () => {
-    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 50_000e3));
+  it('keeps time compression while a charged particle beam fires its steady beam', () => {
+    const battle = createBattle(
+      idle(duelSetup(withForwardWeapon(TEST_CHARGED_BEAM), armouredAllOver(testDesign()), 5_000e3)),
+    );
     battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
     const r = createBattleRunner(battle);
     r.setTimeCompression(1000);
@@ -257,6 +268,37 @@ describe('battle runner', () => {
     expect(r.timeCompression).toBe(1000);
     expect(r.battle.time).toBeCloseTo(100);
     expect(r.slowdownEvent).toBeNull();
+  });
+
+  it("drops to real time when the player's laser fires its shot", () => {
+    const battle = createBattle(duelSetup(armedTestDesign(), testDesign(), 50_000e3));
+    battle.giveOrder('blue', { type: 'weapons', target: 'red', mode: 'fire-freely' });
+    const r = createBattleRunner(battle);
+    r.setTimeCompression(1000);
+    // One step of the battle.
+    const events = r.update(0.0001);
+    expect(events).toEqual([expect.objectContaining({ type: 'shot', attacker: 'blue' })]);
+    expect(r.timeCompression).toBe(1);
+    expect(r.slowdownEvent).toMatchObject({ type: 'shot', attacker: 'blue', target: 'red' });
+    // Landing on the enemy, it does not slow the battle again.
+    r.setTimeCompression(10);
+    expect(r.update(0.05).some((e) => e.type === 'hit')).toBe(true);
+    expect(r.timeCompression).toBe(10);
+  });
+
+  it("drops to real time when an enemy shot starts landing on the player's ship", () => {
+    // Red's computer captain fires its laser's shot at once from here.
+    const battle = createBattle(
+      duelSetup(armouredAllOver(testDesign()), armedTestDesign(), 50_000e3),
+    );
+    const r = createBattleRunner(battle);
+    r.setTimeCompression(1000);
+    const events = r.update(0.1);
+    // The enemy's firing did not slow the battle, as its light had yet to arrive; its landing did.
+    expect(events.map((e) => e.type)).toEqual(['shot', 'hit']);
+    expect(r.timeCompression).toBe(1);
+    expect(r.slowdownEvent).toMatchObject({ type: 'hit', attacker: 'red', target: 'blue' });
+    expect(r.battle.time).toBeLessThan(1);
   });
 
   it('keeps time compression when a slug hits', () => {

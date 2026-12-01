@@ -1,4 +1,4 @@
-import type { BattleEvent, SideObservation } from '../sim/battle';
+import type { BattleEvent, ShotObservation, SideObservation } from '../sim/battle';
 import { effectiveRange } from '../sim/beams';
 import { kineticGunRange } from '../sim/kinetic';
 import { targetsMissile } from '../sim/missile';
@@ -17,6 +17,8 @@ export type AdvanceCondition =
   | { readonly type: 'launch' }
   /** The ships pass closest and start drawing apart. */
   | { readonly type: 'closest-pass' }
+  /** One of the side's lasers or neutral particle beams has its shot charged, ready to loose. */
+  | { readonly type: 'shot-ready' }
   /** This much battle time has passed, s. */
   | { readonly type: 'duration'; readonly seconds: number };
 
@@ -65,6 +67,14 @@ export const knownEnemyReach = (observation: SideObservation): number => {
           return 0;
       }
     }),
+  );
+};
+
+/** The shots of the side's working lasers and neutral particle beams. */
+export const ownShots = (observation: SideObservation): ShotObservation[] => {
+  const { lasers, particleBeams } = observation.ownShip.weapons;
+  return [...lasers, ...particleBeams].flatMap((weapon) =>
+    weapon.shot && weapon.integrity > 0 ? [weapon.shot] : [],
   );
 };
 
@@ -138,6 +148,12 @@ export const advanceTest = (
     case 'launch':
       return (_, events) =>
         events.some((event) => event.type === 'launch' && !targetsMissile(event.target));
+    case 'shot-ready': {
+      const shots = ownShots(observation);
+      if (shots.length === 0) return 'No working laser or neutral particle beam';
+      if (shots.some((shot) => shot.ready)) return 'A shot is already ready';
+      return (next) => ownShots(next).some((shot) => shot.ready);
+    }
     case 'duration': {
       const until = observation.time + condition.seconds;
       return (next) => next.time >= until - 1e-9;

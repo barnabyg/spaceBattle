@@ -11,6 +11,36 @@ export const SPEED_OF_LIGHT = 299_792_458;
  * about a thousand suns, which takes most of an hour to burn through a few centimetres of armour.
  */
 export const USEFUL_INTENSITY = 1e6;
+
+/**
+ * A laser or a neutral particle beam does not fire a steady beam. It charges a shot from the
+ * ship's power, taking this long at full supply, s: an hour. The energy builds up in the weapon
+ * itself, and its losses turn to heat as it charges.
+ */
+export const SHOT_CHARGE_TIME = 3_600;
+/** A full shot leaves the weapon over this long, s. */
+export const SHOT_BURN_TIME = 10;
+/**
+ * A shot lands over this many times the area of the tightest spot the weapon could focus to: at
+ * hundreds of times the power it charges with, its optics distort and its beam spreads. Most of a
+ * shot fired from far off therefore misses the target or is shed by its armour's glow.
+ */
+export const SHOT_DISPERSION = 20;
+/**
+ * A shot's spot is never narrower than this radius, m, however close the target: at a shot's
+ * power the weapon cannot be focused tighter. Inside the range where its spot has narrowed to
+ * this (see `fullStrengthRange`) a shot lands no harder, and on a ship smaller than the spot only
+ * part of it lands at all, so a shot is a heavy blow at any range rather than a certain kill
+ * close in.
+ */
+export const SHOT_MIN_SPOT = 20;
+/**
+ * Fire control looses a shot only where it lands at this intensity or more, W/m²: over a shot's
+ * ten seconds, enough to burn about three millimetres off ablative armour. With the other shot
+ * numbers it puts a weapon's effective range where its steady beam would land at
+ * `USEFUL_INTENSITY`.
+ */
+export const USEFUL_SHOT_INTENSITY = 18e6;
 /**
  * The share of a neutral particle beam's accelerated ions that come out of the stripping cell as
  * neutral atoms. Stripping the extra electron off a negative hydrogen ion leaves at best about
@@ -53,9 +83,27 @@ export const beamEfficiency = (weapon: BeamWeaponDesign): number =>
     ? weapon.efficiency * NEUTRAL_FRACTION
     : weapon.efficiency;
 
-/** Rated electrical input at full integrity, W; lasers draw this while charging and bursting. */
+/**
+ * Rated electrical input at full integrity, W: what a charged particle beam draws while firing,
+ * and what a laser or neutral particle beam draws while charging its shot.
+ */
 export const beamWeaponPower = (weapon: BeamWeaponDesign): number =>
   weapon.beamPower / beamEfficiency(weapon);
+
+/**
+ * Whether a beam weapon charges and fires shots: lasers and neutral particle beams, the ranged
+ * weapons. A charged particle beam, a close-in weapon, fires a steady beam.
+ */
+export const firesShots = (weapon: BeamWeaponDesign): boolean =>
+  weapon.type === 'laser' || weapon.type === 'neutral-particle-beam';
+
+/** The beam energy a full shot holds, J: its `beamPower` over the charge time. */
+export const fullShotEnergy = (weapon: BeamWeaponDesign): number =>
+  weapon.beamPower * SHOT_CHARGE_TIME;
+
+/** The beam power a shot leaves at, W: a full shot's energy over the burn time. */
+export const shotPower = (weapon: BeamWeaponDesign): number =>
+  fullShotEnergy(weapon) / SHOT_BURN_TIME;
 
 /**
  * The generalised perveance of a charged particle beam, K = (2I/I₀)/(βγ)³: how hard its own
@@ -109,9 +157,16 @@ const chargedSpotRadius = (
  * Radius of a beam's spot at a range, m. A laser's is set by diffraction: the Airy disc's first
  * dark ring, 1.22·λ·R/D, and never narrower than the mirror up close. A neutral particle beam
  * spreads in a straight-sided cone from its emitter, r₀ + θ·R. A charged particle beam also
- * blooms under its own charge, so it spreads faster the further it goes.
+ * blooms under its own charge, so it spreads faster the further it goes. A shot's spot is wider
+ * again, `SHOT_DISPERSION` times the area, and never narrower than `SHOT_MIN_SPOT`.
  */
-export const spotRadius = (weapon: BeamWeaponDesign, range: number): number => {
+export const spotRadius = (weapon: BeamWeaponDesign, range: number): number =>
+  firesShots(weapon)
+    ? Math.max(SHOT_MIN_SPOT, tightSpotRadius(weapon, range) * Math.sqrt(SHOT_DISPERSION))
+    : tightSpotRadius(weapon, range);
+
+/** Radius of the tightest spot a beam weapon could put on a target at a range, m. */
+const tightSpotRadius = (weapon: BeamWeaponDesign, range: number): number => {
   switch (weapon.type) {
     case 'laser':
       return Math.max(weapon.aperture / 2, (1.22 * weapon.wavelength * range) / weapon.aperture);
@@ -122,9 +177,11 @@ export const spotRadius = (weapon: BeamWeaponDesign, range: number): number => {
   }
 };
 
-/** Effective range at rated power (a laser's sustained average), m; bursts do not extend it. */
-export const effectiveRange = (weapon: BeamWeaponDesign): number => {
-  const radius = Math.sqrt(weapon.beamPower / (Math.PI * USEFUL_INTENSITY));
+/**
+ * The range at which the tightest spot a beam weapon could focus to has a radius, m; zero for a
+ * radius narrower than the beam as it leaves.
+ */
+const rangeOfTightSpot = (weapon: BeamWeaponDesign, radius: number): number => {
   const r0 = weapon.aperture / 2;
   if (radius < r0) return 0;
   switch (weapon.type) {
@@ -136,3 +193,30 @@ export const effectiveRange = (weapon: BeamWeaponDesign): number => {
       return (radius - r0) / bloomedSpread(weapon.divergence, perveance(weapon), r0, radius);
   }
 };
+
+/**
+ * Effective range, m: how far out a charged particle beam lands at `USEFUL_INTENSITY`, or a full
+ * shot at `USEFUL_SHOT_INTENSITY` over its dispersed spot. Zero for a weapon whose shot would not
+ * land that hard even over its narrowest spot.
+ */
+export const effectiveRange = (weapon: BeamWeaponDesign): number => {
+  if (!firesShots(weapon)) {
+    return rangeOfTightSpot(weapon, Math.sqrt(weapon.beamPower / (Math.PI * USEFUL_INTENSITY)));
+  }
+  // The radius of the dispersed spot at the range where the shot is only just useful.
+  const radius = Math.sqrt(shotPower(weapon) / (Math.PI * USEFUL_SHOT_INTENSITY));
+  return radius < SHOT_MIN_SPOT ? 0 : rangeOfTightSpot(weapon, radius / Math.sqrt(SHOT_DISPERSION));
+};
+
+/**
+ * How close a target must be for a weapon's shot to land at its greatest intensity, m: where its
+ * dispersed spot has narrowed to `SHOT_MIN_SPOT`, or its effective range if that is nearer. A
+ * shot fired from closer lands no harder. Zero for a charged particle beam.
+ */
+export const fullStrengthRange = (weapon: BeamWeaponDesign): number =>
+  firesShots(weapon)
+    ? Math.min(
+        effectiveRange(weapon),
+        rangeOfTightSpot(weapon, SHOT_MIN_SPOT / Math.sqrt(SHOT_DISPERSION)),
+      )
+    : 0;

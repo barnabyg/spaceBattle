@@ -77,6 +77,27 @@ export interface ImpactEvent {
 }
 
 /**
+ * A laser or a neutral particle beam began to loose its shot at a target. Only the side that
+ * fired it hears of it: the target learns of a shot when it lands (see `HitEvent`).
+ */
+export interface ShotEvent {
+  readonly type: 'shot';
+  /** s */
+  readonly time: number;
+  readonly attacker: SideId;
+  readonly target: SideId;
+  /** What kind of beam it is. */
+  readonly attack: BeamKind;
+  /** Where the weapon is: its section, and its place in the section's mounts. */
+  readonly section: SectionKind;
+  readonly mount: number;
+  /** The beam energy the shot holds as it begins, J. */
+  readonly energy: number;
+  /** Distance to the target, m. */
+  readonly range: number;
+}
+
+/**
  * A launcher launched a missile at a target: an enemy ship, or, for an anti-missile missile, an
  * enemy missile in flight.
  */
@@ -269,6 +290,7 @@ export interface BattleEndedEvent {
 /** Something significant that happened in a battle. */
 export type BattleEvent =
   | HitEvent
+  | ShotEvent
   | ImpactEvent
   | LaunchEvent
   | InterceptEvent
@@ -284,11 +306,13 @@ export type BattleEvent =
   | BattleEndedEvent;
 
 /**
- * Whether an event concerns a side: its own ship, a hit it scored, its missiles and the missiles
- * it shot down or tried to, or the end of the battle.
+ * Whether an event concerns a side: its own ship, a shot it loosed, a hit it scored, its missiles
+ * and the missiles it shot down or tried to, or the end of the battle.
  */
 export const involves = (event: BattleEvent, side: SideId): boolean => {
   switch (event.type) {
+    case 'shot':
+      return event.attacker === side;
     case 'intercept':
     case 'miss':
       return event.side === side || event.attacker === side;

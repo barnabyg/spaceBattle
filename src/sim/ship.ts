@@ -390,6 +390,14 @@ export const createShip = (
     ) as Record<SectionKind, SectionState>,
     ammunition: ship.ammunition.map((full, i) => ({ ...full, ...condition.magazines[i] })),
     ammunitionSpent: spentFrom(design, condition.magazines),
+    // A damaged weapon arrives with as much of a shot as it can still hold.
+    weapons: {
+      ...ship.weapons,
+      beamWeapons: ship.weapons.beamWeapons.map((weapon) => ({
+        ...weapon,
+        charge: weapon.charge * (condition.integrity[weapon.slot] ?? 0),
+      })),
+    },
   };
 };
 
