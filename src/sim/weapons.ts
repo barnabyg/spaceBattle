@@ -7,6 +7,7 @@ import {
   SPEED_OF_LIGHT,
   type BeamWeaponDesign,
 } from './beams';
+import { CHARGED_SHOT, chargesShots, shotsFired } from './chargedShotPrototype';
 import { componentSlots } from './components';
 import {
   designComponentsOfType,
@@ -123,7 +124,29 @@ export interface BeamWeaponState {
   readonly firedAt: SideId | null;
   /** The part its beam last landed on, e.g. "forward" or "middle/1", or null. */
   readonly striking: string | null;
+  /** PROTOTYPE: beam energy stored towards its next shot, J. */
+  readonly charge: number;
+  /** PROTOTYPE: whether it is loosing a shot. */
+  readonly burning: boolean;
+  /** PROTOTYPE: power going into its store this step, as beam energy, W. */
+  readonly storing: number;
 }
+
+/** PROTOTYPE: the beam energy a full shot holds, J. */
+export const shotCapacity = (weapon: BeamWeaponDesign): number =>
+  weapon.beamPower * CHARGED_SHOT.chargeTime;
+
+/**
+ * PROTOTYPE: whether fire control spends a full shot now. Within the range where it bites, yes.
+ * Further out, only if the target is not getting closer, or will take so long to get there that
+ * the weapon will have charged again by then.
+ */
+const releasesShot = (range: number | null, reach: number, closing: number): boolean => {
+  if (range === null) return false;
+  const bite = CHARGED_SHOT.releaseFraction * reach;
+  if (range <= bite || closing <= 0) return true;
+  return (range - bite) / closing >= CHARGED_SHOT.chargeTime;
+};
 
 /** One kinetic gun's state. */
 export interface KineticGunState {
@@ -339,6 +362,12 @@ export const initialWeapons = (design: Design): WeaponsState => ({
             beamPower: 0,
             firedAt: null,
             striking: null,
+            charge:
+              chargesShots(slot.component.type) && CHARGED_SHOT.startCharged
+                ? shotCapacity(slot.component)
+                : 0,
+            burning: false,
+            storing: 0,
           },
         ]
       : [],
@@ -408,6 +437,7 @@ export const aimWeapons = (
   ship: ShipState,
   range: number | null,
   targets: PointDefenceTargets = NO_POINT_DEFENCE_TARGETS,
+  closing = 0,
 ): void => {
   const { weapons } = ship;
   const limit = thermalLimit(ship.heat / thermalProperties(ship.design).heatCapacity);
@@ -415,6 +445,24 @@ export const aimWeapons = (
   let slug = 0;
   const beamWeapons = weapons.beamWeapons.map((state) => {
     const integrity = ship.integrity[state.slot] ?? 0;
+    if (chargesShots(state.weapon.type)) {
+      // PROTOTYPE: it charges whenever it has room, and looses a full shot when fire control
+      // releases it; a shot interrupted keeps what charge it has left.
+      const capacity = shotCapacity(state.weapon);
+      const reach = effectiveRange(state.weapon);
+      const clear = weaponFireBlocker(ship, state.slot, range, reach) === null;
+      const full = state.charge >= capacity * (1 - 1e-9);
+      const burning =
+        clear &&
+        state.charge > 0 &&
+        (state.burning || (full && releasesShot(range, reach, closing)));
+      const room = Math.max(0, capacity - state.charge) / beamEfficiency(state.weapon) / TIME_STEP;
+      const wanted = burning
+        ? 0
+        : Math.min(beamWeaponPower(state.weapon) * integrity * limit, room);
+      demand += wanted;
+      return { ...state, firing: burning, burning, demand: wanted };
+    }
     const firing =
       weaponFireBlocker(ship, state.slot, range, effectiveRange(state.weapon)) === null;
     // Rolling, a mount faces the target for only part of each turn.
@@ -479,6 +527,22 @@ export const aimWeapons = (
 export const settleBeamWeapons = (ship: ShipState): void => {
   const share = weaponsShare(ship);
   const beamWeapons = ship.weapons.beamWeapons.map((state) => {
+    if (chargesShots(state.weapon.type)) {
+      // PROTOTYPE: what it was given goes into its store, less its losses; a shot leaves the
+      // store at the rate that empties a full one in the burn time, halved while rolling.
+      const capacity = shotCapacity(state.weapon);
+      const storing = state.demand * share * beamEfficiency(state.weapon);
+      let charge = Math.min(capacity, state.charge + storing * TIME_STEP);
+      let beamPower = 0;
+      if (state.burning) {
+        const facing = ship.rolling ? ROLL_FIRING_SHARE : 1;
+        beamPower = Math.min(charge / TIME_STEP, (capacity / CHARGED_SHOT.burnTime) * facing);
+        charge -= beamPower * TIME_STEP;
+      }
+      const burning = state.burning && charge > 1e-9 * capacity;
+      if (state.burning && !burning) charge = 0;
+      return { ...state, charge, storing, beamPower, burning, firing: beamPower > 0 };
+    }
     const beamPower = state.firing ? state.demand * share * beamEfficiency(state.weapon) : 0;
     return { ...state, beamPower, firing: beamPower > 0 };
   });
@@ -510,6 +574,9 @@ export const emitBeams = (
     const dy = target.position.y - ship.position.y;
     const dz = target.position.z - ship.position.z;
     const range = Math.hypot(dx, dy, dz);
+    if (chargesShots(state.weapon.type) && state.firedAt !== target.id) {
+      shotsFired.set(attacker, (shotsFired.get(attacker) ?? 0) + 1);
+    }
     beams.push({
       attacker,
       target: target.id,

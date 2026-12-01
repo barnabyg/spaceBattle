@@ -1,3 +1,4 @@
+import { chargesShots } from './chargedShotPrototype';
 import { integrityOfType, workingTotal } from './components';
 import { designComponent, designComponentsOfType, type Design } from './design';
 import { BASE_TEMPERATURE, radiatedPower, thermalProperties, workingRadiators } from './heat';
@@ -251,7 +252,12 @@ export const settlePowerAndHeat = (ship: ShipState, dt: number): void => {
     (flow.reactorOutput * (1 - plant.reactorEfficiency)) / plant.reactorEfficiency;
   const driveHeat = driveShare.supplied * drive.wasteHeatFraction;
   settleBeamWeapons(ship);
-  const beam = ship.weapons.beamWeapons.reduce((sum, state) => sum + state.beamPower, 0);
+  // PROTOTYPE: a charging weapon's losses are heat as it charges; what it stores is not, and a
+  // shot leaves from the store. The ledger's beamEmitted counts energy stored for those weapons.
+  const beam = ship.weapons.beamWeapons.reduce(
+    (sum, state) => sum + (chargesShots(state.weapon.type) ? state.storing : state.beamPower),
+    0,
+  );
   const slug = weapons.supplied * ship.weapons.slugFraction;
   const generated = reactorHeat + driveHeat + shields.supplied + weapons.supplied - beam - slug;
   const { emittance } = workingRadiators(ship.design, ship.integrity, ship.radiatorsDeployed);

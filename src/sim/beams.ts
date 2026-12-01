@@ -1,3 +1,4 @@
+import { CHARGED_SHOT, chargesShots } from './chargedShotPrototype';
 import type { LaserDesign, ParticleBeamDesign } from './design';
 import type { BeamKind } from './events';
 
@@ -111,7 +112,12 @@ const chargedSpotRadius = (
  * spreads in a straight-sided cone from its emitter, r₀ + θ·R. A charged particle beam also
  * blooms under its own charge, so it spreads faster the further it goes.
  */
-export const spotRadius = (weapon: BeamWeaponDesign, range: number): number => {
+export const spotRadius = (weapon: BeamWeaponDesign, range: number): number =>
+  // PROTOTYPE: a charged shot lands dispersed over several times the area of the tightest spot.
+  tightSpotRadius(weapon, range) *
+  (chargesShots(weapon.type) ? Math.sqrt(CHARGED_SHOT.dispersion) : 1);
+
+const tightSpotRadius = (weapon: BeamWeaponDesign, range: number): number => {
   switch (weapon.type) {
     case 'laser':
       return Math.max(weapon.aperture / 2, (1.22 * weapon.wavelength * range) / weapon.aperture);

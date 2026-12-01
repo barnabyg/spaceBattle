@@ -177,7 +177,14 @@ const describeWeaponRange = (weapon: WeaponReadiness, longRangeSlugs: boolean): 
     weapon.kind === 'kinetic-gun' && weapon.status === 'waiting-range' && !longRangeSlugs
       ? 'Holding slugs: the enemy could dodge them from further off'
       : WEAPON_STATUS_TEXT[weapon.status];
-  return `${name} · ${range} · ${status}`;
+  // PROTOTYPE: how far a charged shot has charged.
+  const charge =
+    weapon.charge === undefined
+      ? ''
+      : weapon.charge >= 1
+        ? ' · Shot charged'
+        : ` · Shot ${Math.floor(100 * weapon.charge)}% charged`;
+  return `${name} · ${range} · ${status}${charge}`;
 };
 
 /** The missile designs the ship carries in a role, and how many of them are left. */

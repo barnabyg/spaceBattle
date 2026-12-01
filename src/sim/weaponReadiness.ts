@@ -6,7 +6,14 @@ import { TIME_STEP } from './time';
 import { temperatureOf, type ShipState } from './ship';
 import { thermalLimit } from './heat';
 import { distance } from './vector';
-import { designMissiles, missilesLeft, slugsLeft, weaponFireBlocker } from './weapons';
+import { chargesShots } from './chargedShotPrototype';
+import {
+  designMissiles,
+  missilesLeft,
+  shotCapacity,
+  slugsLeft,
+  weaponFireBlocker,
+} from './weapons';
 import { missileReach } from './missile';
 import { pointDefenceRange } from './pointDefence';
 
@@ -26,6 +33,8 @@ export interface WeaponReadiness {
   readonly rangeKind: 'effective' | 'estimate' | 'defensive';
   readonly missile?: string;
   readonly inRange: boolean | null;
+  /** PROTOTYPE: how far a charged shot has charged (0–1); absent for other weapons. */
+  readonly charge?: number;
   /** Power/firing describe the last step; awaiting-step makes no readiness guarantee. */
   readonly status:
     | 'lost'
@@ -70,6 +79,10 @@ export const observeWeaponReadiness = (
         rangeKind: 'effective',
         range: reach,
         inRange: range === null ? null : range <= reach,
+        // PROTOTYPE: how far its shot has charged.
+        ...(chargesShots(state.weapon.type)
+          ? { charge: state.charge / shotCapacity(state.weapon) }
+          : {}),
         status:
           available !== 'awaiting-step'
             ? available

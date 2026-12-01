@@ -615,6 +615,13 @@ export const createBattle = (setup: BattleSetup): Battle => {
         c.ship,
         target ? distance(c.ship.position, target.ship.position) : null,
         seen.pointDefenceTargets.get(c.side.id),
+        // PROTOTYPE: how fast the target is closing, for fire control's release of charged shots.
+        target
+          ? dot(
+              sub(c.ship.velocity, target.ship.velocity),
+              normalize(sub(target.ship.position, c.ship.position)),
+            )
+          : 0,
       );
     });
   };
