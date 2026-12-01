@@ -50,6 +50,20 @@ describe('opponent specifications', () => {
       expect(tier.budget).toBeGreaterThan(lower?.budget ?? Infinity);
       expect(tier.reward).toBeGreaterThan(lower?.reward ?? Infinity);
     });
-    expect(tiers.map((t) => t.skill)).toEqual(['low', 'medium', 'high']);
+    // Skill never falls from one tier to the next; the top tiers share the highest there is.
+    expect(tiers.map((t) => t.skill)).toEqual(['low', 'medium', 'high', 'high']);
+  });
+
+  it('field one hull size in each tier, never a smaller one than the tier below, up to battleships', () => {
+    const sizes = ['frigate', 'cruiser', 'battleship'];
+    const fielded = BALANCE.tiers.map((tier) => {
+      const ofTier = new Set(
+        OPPONENTS.filter((o) => o.tier === tier.tier).map((o) => o.design.hullSize),
+      );
+      expect(ofTier.size, `tier ${tier.tier}`).toBe(1);
+      return sizes.indexOf([...ofTier][0] ?? '');
+    });
+    expect(fielded).toEqual([...fielded].sort((a, b) => a - b));
+    expect(new Set(fielded)).toEqual(new Set([0, 1, 2]));
   });
 });
