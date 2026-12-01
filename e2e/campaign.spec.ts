@@ -52,8 +52,11 @@ test('a new campaign builds its first ship, fights tier 1 and is paid for the wi
     const random = Math.random;
     Math.random = () => {
       Math.random = random;
-      // Campaign seed 7: a Corsair in pursuit, which this missile frigate's tactics beat.
-      return 7 / 2 ** 32;
+      // Campaign seed 1: a Jackal on an opening pass. It has neither point defence nor
+      // anti-missile missiles, so the Quiver's salvo decides the battle within about an hour of
+      // battle time whether the orders below land at once or minutes in. A Corsair, with point
+      // defence, wins or loses by when they land, which a slow runner changes.
+      return 1 / 2 ** 32;
     };
   });
   await page.getByRole('button', { name: 'Campaign', exact: true }).click();
@@ -77,7 +80,7 @@ test('a new campaign builds its first ship, fights tier 1 and is paid for the wi
   await page.getByRole('button', { name: 'Fight', exact: true }).click();
   await expect(page.getByLabel('Own ship', { exact: true })).toContainText('Ship 1 · Quiver');
   await page.getByRole('tab', { name: 'Enemy', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Enemy design' })).toContainText('Corsair class');
+  await expect(page.getByRole('region', { name: 'Enemy design' })).toContainText('Jackal class');
   const result = await fightToTheEnd(page);
   await expect(result.getByRole('heading')).toHaveText('Ship 1 wins');
 

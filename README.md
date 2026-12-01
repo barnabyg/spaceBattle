@@ -36,7 +36,10 @@ the test restores time compression after events; it is not the battle's deadline
 
 The campaign win/reward test fixes the new campaign's random seed so it consistently fights
 the same opponent in the same scenario. It exercises real combat and payment; it does not
-assume that spending all missiles in any random battle guarantees a quick win.
+assume that spending all missiles in any random battle guarantees a quick win. The seed is one
+whose battle the Quiver wins whenever its orders land, from at once to four minutes in: the
+orders reach the battle a few seconds later on a slow runner, and against an opponent with
+point defence that alone decided who won.
 Restoring time compression uses the ordinary UI assertion limit for the click. If the result
 dialog opens between the visibility check and that click, the test accepts the completed
 battle rather than waiting behind its modal until the whole test expires.
