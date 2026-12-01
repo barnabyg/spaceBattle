@@ -88,6 +88,11 @@ interface SkillProfile {
   readonly managesPower: boolean;
   /** Whether it keeps out of reach of an enemy it outranges, rather than always closing in. */
   readonly keepsRange: boolean;
+  /**
+   * Whether a lone launcher fires several missiles to a salvo (see `LONE_LAUNCHER_SALVO`), rather
+   * than one at a time.
+   */
+  readonly fullSalvos: boolean;
   /** Whether it turns its best-armoured section to the enemy near the range it wants. */
   readonly turnsArmour: boolean;
   /**
@@ -103,6 +108,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: false,
     managesPower: false,
     keepsRange: false,
+    fullSalvos: false,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -111,6 +117,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: true,
     managesPower: true,
     keepsRange: true,
+    fullSalvos: true,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -119,6 +126,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: true,
     managesPower: true,
     keepsRange: true,
+    fullSalvos: true,
     turnsArmour: true,
     withdrawsEarly: true,
   },
@@ -159,6 +167,15 @@ const PASS_RATIO = 1.5;
  * its reserve, enough to build it, turn back once at twice that and keep a little in hand.
  */
 const PASS_FRACTION = 0.3;
+/**
+ * A lone launcher's salvo is up to this many missiles, following each other a reload apart: it
+ * cannot land two together as two launchers do, so it makes up for it in number. One at a time,
+ * each waiting for the last to land, gives the enemy's defence all the time it wants for each and
+ * takes hours to empty a magazine; four in flight keep the defence busy for the length of a pass.
+ */
+const LONE_LAUNCHER_SALVO = 4;
+/** ...but no more than this share of the anti-ship missiles left, keeping some for another. */
+const SALVO_SHARE = 0.5;
 /** A firing pass coasts once its relative velocity is within this fraction of the pass speed. */
 const PASS_TOLERANCE = 0.05;
 /**
@@ -608,9 +625,11 @@ const passClosingSpeed = (
  *
  * Weapons: it targets the enemy and fires its beams freely. It holds its kinetic guns' fire
  * until the enemy is close enough that their slugs arrive before it could dodge them, so as not
- * to throw its slugs away. It launches a salvo of anti-ship missiles, one from each working
- * launcher, whenever the enemy is within their reach, none of them is still in flight and no
- * enemy missile is on its way to it.
+ * to throw its slugs away. It launches a salvo of anti-ship missiles whenever the enemy is within
+ * their reach, none of them is still in flight and no enemy missile is on its way to it: one
+ * from each working launcher, which arrive together; or, for a medium or high captain with a
+ * lone launcher, up to `LONE_LAUNCHER_SALVO`, a reload apart, and no more than `SALVO_SHARE` of
+ * those it has left.
  *
  * Power: the drive comes first until its own weapons can engage; incoming missiles still give
  * weapons priority for defence. Firing and keeping distance compete for the same power.
@@ -855,7 +874,8 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
    * Missile salvos and defence: a salvo of anti-ship missiles once the enemy is in their reach
    * and none is in flight, held back while enemy missiles are inbound and it has anti-missile
    * missiles to meet them with; and a second anti-missile missile at a nuclear missile that only
-   * one is after.
+   * one is after. Several launchers fire one missile each; a lone launcher fires several in turn
+   * (see `LONE_LAUNCHER_SALVO`).
    */
   const missiles = (
     observation: SideObservation,
@@ -884,9 +904,15 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
     const inFlight = observation.munitions.some(
       (m) => m.kind === 'missile' && m.attacker === side && m.role === 'anti-ship',
     );
-    return range <= missileReachOf(ship) && !inFlight && weapons.salvo === null
-      ? { type: 'launch', target: enemy.sideId, missiles: launchers }
-      : null;
+    if (range > missileReachOf(ship) || inFlight || weapons.salvo !== null) return null;
+    const left = weapons.ammunition.missileDesigns
+      .filter((missile) => missile.role === 'anti-ship')
+      .reduce((total, missile) => total + missile.missiles, 0);
+    const salvo =
+      launchers > 1 || !profile.fullSalvos
+        ? launchers
+        : Math.min(LONE_LAUNCHER_SALVO, Math.ceil(SALVO_SHARE * left));
+    return { type: 'launch', target: enemy.sideId, missiles: salvo };
   };
 
   /**

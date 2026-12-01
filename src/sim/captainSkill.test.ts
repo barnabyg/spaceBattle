@@ -13,6 +13,7 @@ import type { Design } from './design';
 import {
   armedTestDesign,
   duelSetup,
+  launchingTestDesign,
   TEST_LASER,
   testDesign,
   withComponent,
@@ -91,6 +92,17 @@ describe('computer captain skill', () => {
     expect(red.deltaV).toBeLessThanOrEqual(red.reserve);
     expect(red.deltaV).toBeGreaterThan(0.9 * red.reserve);
   }, 20_000);
+
+  it('fires a lone launcher one missile at a time at low skill, several to a salvo above it', () => {
+    /** How many missiles red launches in its first minute within reach of an idle player. */
+    const launched = (skill: CaptainSkill) =>
+      againstIdlePlayer(duelSetup(testDesign(), launchingTestDesign(12), 20_000 * KM), skill)
+        .advance(MINUTE)
+        .filter((e) => e.type === 'launch').length;
+    expect(launched('low')).toBe(1);
+    expect(launched('medium')).toBe(4);
+    expect(launched('high')).toBe(4);
+  });
 
   it('reconsiders its plan less often at low skill', () => {
     /** How long red's captain takes to take back a target the player took off it, s. */

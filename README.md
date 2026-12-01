@@ -302,6 +302,17 @@ coming back. A high captain makes passes whenever it must close, rather than bra
 section towards the enemy. A captain that outranges its enemy holds just inside its own reach,
 where its beams strip mounts and heat the enemy, and backs away from a pass rather than meet it.
 
+A captain launches its anti-ship missiles a salvo at a time, the next once the last has landed.
+With two or more launchers a salvo is one missile from each, arriving together. A lone launcher
+cannot land two at once, so a medium or high captain's salvo from one is up to four missiles,
+fired as it reloads, and never more than half the anti-ship missiles left (rounded up): the
+Sling's six go as three, two and one. One at a time gives the enemy's defence as long as it likes
+for each and takes hours to use a magazine; a low-skill captain still fires a lone launcher that
+way.
+To check, start a free battle as Lance against a computer Sling in **Head-on** and **Advance
+until** **Next missile launch**: **Incoming salvos** should show one salvo that grows to three
+missiles over the next minute.
+
 Medium and high captains prioritise the drive on approach. When they identify a
 beam that outranges them, they can build speed for a fast pass before entering its
 reach. They withdraw if a severely outranged approach would leave them exposed

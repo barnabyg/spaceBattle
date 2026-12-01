@@ -22,6 +22,7 @@ import {
   duelSetup,
   launchingTestDesign,
   TEST_LASER,
+  TEST_LAUNCHER,
   TEST_NUCLEAR_MISSILE,
   testDesign,
   withComponent,
@@ -373,6 +374,46 @@ describe('computer captain', () => {
     expect(battle.outcome).toBeNull();
     expect(battle.advance(10).filter((e) => e.type === 'launch')).toHaveLength(launchers.length);
   });
+
+  it('with one launcher, launches salvos of several missiles a reload apart, half of those left at most', () => {
+    /** The size of each salvo red's lone launcher launches at an idle player, to its last. */
+    const salvos = (missiles: number): number[] => {
+      // Armour thick enough to stop its missiles outright, so the battle goes on.
+      const battle = againstIdlePlayer(
+        armouredAllOver(testDesign()),
+        launchingTestDesign(missiles),
+        20_000 * KM,
+      );
+      const sizes: number[] = [];
+      let launched = 0;
+      // With its last missile gone it has nothing left to fight with, and withdraws.
+      while (!battle.observe('red').ownShip.withdrawing) {
+        if (battle.time > 12 * HOUR || battle.outcome) throw new Error('Missiles still to launch');
+        launched += battle.advance(1).filter((e) => e.type === 'launch').length;
+        // A salvo is over once all of it has landed: the captain launches no other before then.
+        if (launched > 0 && battle.observe('red').munitions.length === 0) {
+          sizes.push(launched);
+          launched = 0;
+        }
+      }
+      return launched > 0 ? [...sizes, launched] : sizes;
+    };
+    // Four at a time while half its missiles cover that, then half of what is left.
+    expect(salvos(12)).toEqual([4, 4, 2, 1, 1]);
+    expect(salvos(3)).toEqual([2, 1]);
+
+    // The missiles of a salvo leave as the launcher reloads, and are all in flight together.
+    const battle = againstIdlePlayer(
+      armouredAllOver(testDesign()),
+      launchingTestDesign(12),
+      20_000 * KM,
+    );
+    const launches = battle.advance(60).filter((e) => e.type === 'launch');
+    expect(launches).toHaveLength(4);
+    const gaps = launches.slice(1).map((e, i) => e.time - (launches[i]?.time ?? 0));
+    for (const gap of gaps) expect(gap).toBeCloseTo(TEST_LAUNCHER.reloadTime, 0);
+    expect(battle.observe('red').munitions).toHaveLength(4);
+  }, 60_000); // Simulates hours of battle; takes a few seconds.
 
   it('keeps automatic missile defence on, and launches its anti-ship missiles at the enemy', () => {
     const bulwark = archetypeDesign('bulwark');
