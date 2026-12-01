@@ -177,7 +177,8 @@ beam. Above it, only the excess burns the armour away. A beam lands at about 1 M
 of its reach and four times that at half reach, so against ablative armour it only heats the ship
 and strips its mounts from beyond about half its reach, and burns through closer in. Particle beams
 heat armour through its depth, but it still sheds them by radiating from its surface. Computer
-captains that cannot outrange the enemy close to 0.3 of their reach to burn through. See the
+captains that cannot outrange the enemy close to 0.3 of their reach to burn through, or make
+firing passes (see the paragraphs on computer captains below). See the
 [armour glow notes](docs/research/armour-glow.md).
 
 In the instrument view, struck armour glows where the beam last landed, in a black body's colours:
@@ -301,6 +302,27 @@ turn back before leaving the longer reach, rather than coast far out of the figh
 coming back. A high captain makes passes whenever it must close, rather than brake with its engine
 section towards the enemy. A captain that outranges its enemy holds just inside its own reach,
 where its beams strip mounts and heat the enemy, and backs away from a pass rather than meet it.
+
+A medium captain that must close and carries a close-in weapon beside a ranged one (a charged
+particle beam, or a kinetic gun with slugs left) makes firing passes too, to carry it through its
+reach, rather than settle at 0.3 of its longest reach where only its ranged weapon bears; once it
+cannot afford another pass it settles there and fights on, where a ship with nothing
+longer-ranged withdraws. Any captain making passes that is past the enemy and cannot turn back,
+its opening speed no lower after half an hour because it cannot turn or burn, withdraws too. To
+check, switch on **Test mode**, start a free battle in **Head-on** with the computer commanding a
+Rampart and a Ward, and raise time compression: the separation should keep falling through
+50,000 km, 0.3 of their lasers' reach, instead of settling there.
+
+A captain launches its anti-ship missiles a salvo at a time, the next once the last has landed.
+With two or more launchers a salvo is one missile from each, arriving together. A lone launcher
+cannot land two at once, so a medium or high captain's salvo from one is up to four missiles,
+fired as it reloads, and never more than half the anti-ship missiles left (rounded up): the
+Sling's six go as three, two and one. One at a time gives the enemy's defence as long as it likes
+for each and takes hours to use a magazine; a low-skill captain still fires a lone launcher that
+way.
+To check, start a free battle as Lance against a computer Sling in **Head-on** and **Advance
+until** **Next missile launch**: **Incoming salvos** should show one salvo that grows to three
+missiles over the next minute.
 
 Medium and high captains prioritise the drive on approach. When they identify a
 beam that outranges them, they can build speed for a fast pass before entering its

@@ -88,6 +88,11 @@ interface SkillProfile {
   readonly managesPower: boolean;
   /** Whether it keeps out of reach of an enemy it outranges, rather than always closing in. */
   readonly keepsRange: boolean;
+  /**
+   * Whether a lone launcher fires several missiles to a salvo (see `LONE_LAUNCHER_SALVO`), rather
+   * than one at a time.
+   */
+  readonly fullSalvos: boolean;
   /** Whether it turns its best-armoured section to the enemy near the range it wants. */
   readonly turnsArmour: boolean;
   /**
@@ -103,6 +108,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: false,
     managesPower: false,
     keepsRange: false,
+    fullSalvos: false,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -111,6 +117,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: true,
     managesPower: true,
     keepsRange: true,
+    fullSalvos: true,
     turnsArmour: false,
     withdrawsEarly: false,
   },
@@ -119,6 +126,7 @@ const SKILLS: Readonly<Record<CaptainSkill, SkillProfile>> = {
     predicts: true,
     managesPower: true,
     keepsRange: true,
+    fullSalvos: true,
     turnsArmour: true,
     withdrawsEarly: true,
   },
@@ -159,6 +167,15 @@ const PASS_RATIO = 1.5;
  * its reserve, enough to build it, turn back once at twice that and keep a little in hand.
  */
 const PASS_FRACTION = 0.3;
+/**
+ * A lone launcher's salvo is up to this many missiles, following each other a reload apart: it
+ * cannot land two together as two launchers do, so it makes up for it in number. One at a time,
+ * each waiting for the last to land, gives the enemy's defence all the time it wants for each and
+ * takes hours to empty a magazine; four in flight keep the defence busy for the length of a pass.
+ */
+const LONE_LAUNCHER_SALVO = 4;
+/** ...but no more than this share of the anti-ship missiles left, keeping some for another. */
+const SALVO_SHARE = 0.5;
 /** A firing pass coasts once its relative velocity is within this fraction of the pass speed. */
 const PASS_TOLERANCE = 0.05;
 /**
@@ -187,6 +204,11 @@ const DEPLOY_TEMPERATURE = BASE_TEMPERATURE + 0.5 * (OVERHEAT_TEMPERATURE - BASE
 const RETRACT_TEMPERATURE = BASE_TEMPERATURE + 0.2 * (OVERHEAT_TEMPERATURE - BASE_TEMPERATURE);
 /** With no fire either way and the range not shrinking for this long, the captain closes in, s. */
 const PATIENCE = 1_800;
+/**
+ * Drawing apart after a firing pass, a ship should be turning back: one whose opening speed has
+ * not fallen by this fraction in `PATIENCE` cannot turn or cannot burn, and will not get back.
+ */
+const STALL_FRACTION = 0.001;
 /** The range must shrink by this fraction to count as getting somewhere. */
 const PROGRESS_FRACTION = 0.01;
 /** Ordered ranges within this fraction of each other count as the same order. */
@@ -261,6 +283,19 @@ const beamReach = ({ weapons }: OwnShipObservation): number =>
 /** How close its working kinetic guns need the enemy to hit it for sure while it has slugs, m. */
 const gunReach = ({ weapons }: OwnShipObservation): number =>
   weapons.ammunition.slugs > 0 ? reachOf(weapons.kineticGuns, sureRange) : 0;
+
+/**
+ * How far the ship's working close-in weapons reach, m: its charged particle beams, and its
+ * kinetic guns while it has slugs left (out to where they cannot be dodged). Zero without any.
+ */
+const closeInReach = (ship: OwnShipObservation): number =>
+  Math.max(
+    gunReach(ship),
+    reachOf(
+      ship.weapons.particleBeams.filter((beam) => beam.kind === 'charged-particle'),
+      (beam) => beam.effectiveRange,
+    ),
+  );
 
 /**
  * The furthest the ship's working weapons fight from, m: its lasers and particle beams, its
@@ -593,7 +628,12 @@ const passClosingSpeed = (
  * Range: if it outranges the enemy it holds just inside its own reach, out of the enemy's;
  * otherwise it closes to where its weapons bite hard. It heads there at a fifth of its delta-v,
  * as the opening ranges are long. If neither side fires and the range stops shrinking for a
- * while, it gives up on standing off and closes in for good. Medium and high captains make an
+ * while, it gives up on standing off and closes in for good. A medium captain that must close and
+ * carries close-in weapons beside a ranged one makes firing passes, as a short-ranged ship does,
+ * to carry them through their reach, and settles as above once it cannot afford another; a high
+ * one makes passes whenever it must close. A ship making passes that is past the enemy and
+ * cannot turn back, its opening speed no lower after `PATIENCE`, withdraws. Medium and high
+ * captains make an
  * attack run across a very large range disadvantage, trading a settled arrival for speed and
  * targeting half their expendable delta-v as closing speed. Gunboats also start this way against
  * unresolved arms when far beyond their own reach. Near the range it wants, a highly
@@ -608,9 +648,11 @@ const passClosingSpeed = (
  *
  * Weapons: it targets the enemy and fires its beams freely. It holds its kinetic guns' fire
  * until the enemy is close enough that their slugs arrive before it could dodge them, so as not
- * to throw its slugs away. It launches a salvo of anti-ship missiles, one from each working
- * launcher, whenever the enemy is within their reach, none of them is still in flight and no
- * enemy missile is on its way to it.
+ * to throw its slugs away. It launches a salvo of anti-ship missiles whenever the enemy is within
+ * their reach, none of them is still in flight and no enemy missile is on its way to it: one
+ * from each working launcher, which arrive together; or, for a medium or high captain with a
+ * lone launcher, up to `LONE_LAUNCHER_SALVO`, a reload apart, and no more than `SALVO_SHARE` of
+ * those it has left.
  *
  * Power: the drive comes first until its own weapons can engage; incoming missiles still give
  * weapons priority for defence. Firing and keeping distance compete for the same power.
@@ -658,6 +700,16 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
   let attackSpeed: number | null = null;
   /** Closing speed committed to for firing passes, m/s; null while not making them. */
   let passSpeed: number | null = null;
+  /**
+   * Whether it has made all the firing passes it could afford to bring its close-in weapons to
+   * bear, and now fights on with its ranged weapons.
+   */
+  let passesSpent = false;
+  /**
+   * Drawing apart on a firing pass: when its opening speed last fell, s, and what to, m/s. Null
+   * while it closes or makes no passes.
+   */
+  let turningBack: { time: number; speed: number } | null = null;
   let damage: {
     time: number;
     sensor: number;
@@ -855,7 +907,8 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
    * Missile salvos and defence: a salvo of anti-ship missiles once the enemy is in their reach
    * and none is in flight, held back while enemy missiles are inbound and it has anti-missile
    * missiles to meet them with; and a second anti-missile missile at a nuclear missile that only
-   * one is after.
+   * one is after. Several launchers fire one missile each; a lone launcher fires several in turn
+   * (see `LONE_LAUNCHER_SALVO`).
    */
   const missiles = (
     observation: SideObservation,
@@ -884,9 +937,15 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
     const inFlight = observation.munitions.some(
       (m) => m.kind === 'missile' && m.attacker === side && m.role === 'anti-ship',
     );
-    return range <= missileReachOf(ship) && !inFlight && weapons.salvo === null
-      ? { type: 'launch', target: enemy.sideId, missiles: launchers }
-      : null;
+    if (range > missileReachOf(ship) || inFlight || weapons.salvo !== null) return null;
+    const left = weapons.ammunition.missileDesigns
+      .filter((missile) => missile.role === 'anti-ship')
+      .reduce((total, missile) => total + missile.missiles, 0);
+    const salvo =
+      launchers > 1 || !profile.fullSalvos
+        ? launchers
+        : Math.min(LONE_LAUNCHER_SALVO, Math.ceil(SALVO_SHARE * left));
+    return { type: 'launch', target: enemy.sideId, missiles: salvo };
   };
 
   /**
@@ -952,13 +1011,24 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
       // Short-ranged or outranged, a captain who predicts makes firing passes when it must close;
       // a highly skilled one makes them whenever it must close, rather than brake under fire.
       const holding = profile.keepsRange && !pressing && STANDOFF_FRACTION * reach > enemyReach;
+      const mustPass =
+        profile.turnsArmour || reach <= SHORT_REACH || enemyReach >= PASS_RATIO * reach;
+      // With a ranged weapon as well as close-in weapons, it makes passes to carry them through
+      // their reach, but only while it can afford to: after that its ranged weapon fights on.
+      const closeInPass = !mustPass && !passesSpent && closeInReach(ship) > 0;
       const passing =
-        profile.predicts &&
-        !lastResort &&
-        reach > 0 &&
-        !holding &&
-        (profile.turnsArmour || reach <= SHORT_REACH || enemyReach >= PASS_RATIO * reach);
+        profile.predicts && !lastResort && reach > 0 && !holding && (mustPass || closeInPass);
       if (!passing) passSpeed = null;
+      // Past the enemy, its opening speed should be falling as it turns back for another pass.
+      const opening = -dot(
+        sub(ship.velocity, enemy.velocity),
+        normalize(sub(enemy.position, ship.position)),
+      );
+      if (!passing || opening <= 0) turningBack = null;
+      else if (!turningBack || opening < turningBack.speed * (1 - STALL_FRACTION)) {
+        turningBack = { time: observation.time, speed: opening };
+      }
+      const stalled = turningBack !== null && observation.time - turningBack.time > PATIENCE;
       // Making passes, it keeps its radiators in, out of the enemy's fire, unless it runs hot.
       const radiators: RadiatorsOrder = {
         type: 'radiators',
@@ -1019,11 +1089,19 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
               enemyReach >= PASS_RATIO * reach ? null : Math.max(reach, enemyReach),
             )
           : null;
+      // Out of passes, a ship that made them only for its close-in weapons settles instead.
+      const settling = pass === 'withdraw' && closeInPass;
+      if (settling) {
+        passesSpent = true;
+        passSpeed = null;
+      }
+      // Without the delta-v for another pass, or unable to turn back for one, it has none left.
+      const noPass = (pass === 'withdraw' && !settling) || stalled;
       // Adrift, it cannot withdraw: it fights on as it drifts.
       const leaving =
         ship.withdrawing ||
         (!ship.adrift &&
-          (pass === 'withdraw' ||
+          (noPass ||
             untenable ||
             failingApproach ||
             exposed ||
@@ -1035,7 +1113,7 @@ export const createComputerCaptain = (setup: SideSetup): Captain => {
           ? 'disarmed'
           : ship.deltaV <= reserve
             ? 'reserve'
-            : pass === 'withdraw'
+            : noPass
               ? 'no-pass'
               : exposed
                 ? 'armour-worn'
